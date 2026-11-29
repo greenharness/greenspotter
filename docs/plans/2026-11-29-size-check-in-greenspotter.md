@@ -94,6 +94,10 @@ Observed before the push (greenspotter debug build; t01/t04 re-run on the same S
 
 Carried review items: the finding formats for growth and expired waivers, the Phase 2 acceptance on the finding line, BrokenPipe and the temporary directory's cleanup were put in the run contracts. The day-14 waived-or-wrong share is for t11 to t14.
 
+Implementation review (F4b): three rounds on the committed tree. Round 1 found the Phase 3 fixtures missing (a relais run had been accepted on bare string criteria that no check exercised; the fix run declared them as `model_added` test evidence), the function-waiver hint on the wrong line and style findings; rounds 2 and 3 resolved them and the findings the fixes introduced (`merge_base` read every git failure as an absent ref; `listed` printed from a calculation). Final tree `22760bd3`: implementation-review approve, lang:rust approve, unix approve-with-changes (low only).
+
+Carried, not fixed (low): `merge_base` runs `git merge-base` twice, once for its exit status and once for its output; `Census::not_utf8`'s comment calls a count "paths"; `groups::measure` and `production_sources` drop the non-UTF-8 count with no comment saying the HEAD census reports it, and under `size --tree` with no merge-base nothing reports it; `ConfigError::Size` still wraps a formatted `String`; concurrent runs in one checkout share the scratch directory under `<git-dir>/greenspotter-size/` (a `holds-until` waiver in the code names a lock as the ceiling).
+
 ## Decision log
 
 - 2026-11-29: t01's per-language scripts are compared by their sum, because `size` counts rust, go, ts and py in one run (Phase 1's acceptance said one language).
