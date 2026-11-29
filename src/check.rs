@@ -30,7 +30,7 @@ const WAIVER_RULE_STATEMENT: &str =
 const WAIVER_MARKER: &str = "greenspotter: allow";
 pub(crate) const SOURCE_EXTENSIONS: [&str; 7] = ["rs", "ts", "mts", "cts", "tsx", "go", "py"];
 /// Files handed to one ast-grep run, so argv stays short.
-const FILES_PER_RUN: usize = 200;
+pub(crate) const FILES_PER_RUN: usize = 200;
 
 macro_rules! embedded {
     ($rule:literal, $language:literal) => {
@@ -844,12 +844,12 @@ fn end_line_of(found: &Match, lines: &[String]) -> Option<(usize, usize)> {
 /// How a language starts a comment: `//` and `/* */` in the C family, `#` in
 /// Python. `#` is not a comment elsewhere (a Rust attribute starts with it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CommentStyle {
+pub(crate) enum CommentStyle {
     Slashes,
     Hash,
 }
 
-fn comment_style(path: &str) -> CommentStyle {
+pub(crate) fn comment_style(path: &str) -> CommentStyle {
     if path.ends_with(".py") {
         CommentStyle::Hash
     } else {
@@ -891,7 +891,7 @@ fn is_waiver_for_another_rule(line: &str, rule: &str, style: CommentStyle) -> bo
     parse_waiver(line, style).is_some_and(|waiver| waiver.rule != rule)
 }
 
-fn is_comment_line(line: &str, style: CommentStyle) -> bool {
+pub(crate) fn is_comment_line(line: &str, style: CommentStyle) -> bool {
     let trimmed = line.trim();
     if style == CommentStyle::Hash {
         return trimmed.starts_with('#');

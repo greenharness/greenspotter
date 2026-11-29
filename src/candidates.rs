@@ -380,7 +380,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, Failure> {
 }
 
 const DEFAULT_BASE: &str = "default";
-const DEFAULT_BASE_REFS: [&str; 3] = ["origin/HEAD", "origin/main", "main"];
+pub(crate) const DEFAULT_BASE_REFS: [&str; 3] = ["origin/HEAD", "origin/main", "main"];
 
 /// The first of `DEFAULT_BASE_REFS` that names a commit.
 fn default_base(root: &Path) -> Result<String, Failure> {

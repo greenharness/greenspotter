@@ -128,7 +128,7 @@ fn leading_with<'a>(leading: &[&'a str], flag: &'a str) -> Vec<&'a str> {
 }
 
 /// The git top level, else the current directory.
-fn repository_root() -> PathBuf {
+pub(crate) fn repository_root() -> PathBuf {
     process::run(
         "git",
         &["rev-parse", "--show-toplevel"],
