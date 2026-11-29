@@ -5,6 +5,7 @@
 //! summary follow.
 
 mod classify;
+mod growth;
 mod tree;
 
 use std::io::{ErrorKind, Write};
@@ -25,8 +26,12 @@ Checks the size signals of the `[size]` section of greenspotter.toml
 (ADR-0089). Warn-only: a repository without the section prints nothing.
 
   (none)  the ratchet: the number of production files over the ceiling must
-          not rise above the merge-base's; `--tree` is the default, and
-          `--staged` (pre-commit) has no staged signal yet
+          not rise above the merge-base's; `--tree` is the default
+  --staged  growth: a staged production file over the ceiling that grew by
+          `growth_lines` or more since the last commit `growth_days` ago
+          (index content, not the working tree). A path absent then counts
+          as 0. A `holds-until: YYYY-MM-DD — <reason>` comment in the file's
+          leading comment lines waives it until that date
   count   prints the production files and the files over the ceiling at HEAD
           and, when there is a merge-base, there
 
@@ -39,13 +44,13 @@ flags:
 
 exit status:
   0  no findings, or no `[size]` section
-  1  the ratchet found the count of files over the ceiling risen
+  1  the ratchet found the count risen, or growth found a file
   2  usage error
   3  could not run (greenspotter.toml unreadable or its `[size]` invalid,
      git failing, the -C directory cannot be entered)
 
-A shallow clone, or a repository with no merge-base or no base ref, skips the
-ratchet with one line on stderr naming the cause and the fix; it is not an
+A shallow clone, or a repository with no merge-base, no base ref or no commit
+old enough, skips the ratchet or growth with one line on stderr naming the cause and the fix; it is not an
 error.
 ";
 
@@ -117,7 +122,10 @@ pub(crate) fn run(args: &[String]) -> Result<usize, Failure> {
     let root = repository_root();
     let mut stdout = std::io::stdout();
     let mut stderr = std::io::stderr();
-    execute(&options, &root, &mut stdout, &mut stderr)
+    let now_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    execute(&options, &root, now_unix, &mut stdout, &mut stderr)
 }
 
 fn write_all(out: &mut impl Write, text: &str) -> Result<(), Failure> {
@@ -133,6 +141,7 @@ fn write_all(out: &mut impl Write, text: &str) -> Result<(), Failure> {
 fn execute(
     options: &Options,
     root: &Path,
+    now_unix: u64,
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> Result<usize, Failure> {
@@ -143,7 +152,7 @@ fn execute(
         return Ok(0);
     };
     if options.staged {
-        return Ok(0);
+        return growth::check(&size, root, now_unix, out, err);
     }
     match options.subcommand {
         Subcommand::Check => ratchet(&size, root, out, err),
@@ -350,7 +359,7 @@ mod tests {
         let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
         let options = parse_options(&args).unwrap();
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let result = execute(&options, dir, &mut out, &mut err);
+        let result = execute(&options, dir, 1_800_000_000, &mut out, &mut err);
         (
             result,
             String::from_utf8(out).unwrap(),
