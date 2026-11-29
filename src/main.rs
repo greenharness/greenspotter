@@ -37,7 +37,7 @@ commands:
   sync        write the settings that make clippy, ruff, pyright (Python),
               golangci-lint (Go) and eslint (TypeScript) police suppressions
   layers      show the [architecture] contract: `summary`, `explain [PATH]`
-  size        the code-size signals of the [size] section: `size`, `size count`
+  size        the code-size signals of the [size] section: `size`, `count`, `summary`
   cli-probe   black-box help, version and exit-code checks of a CLI
   help        `greenspotter help <command>` prints that command's usage
 

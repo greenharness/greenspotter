@@ -2,3 +2,5 @@
 pre-commit  greenspotter-check  *.rs,*.ts,*.tsx,*.mts,*.cts,*.go,*.py,greenspotter.toml,tsconfig.json,tsconfig.base.json,tsconfig.app.json,tsconfig.node.json,pyproject.toml,go.mod+.adr.yaml  warn  files greenspotter check --
 pre-push  greenspotter-candidates  *.rs,*.ts,*.tsx,*.go,*.py+.adr.yaml  warn  greenspotter candidates --base default
 pre-push  greenspotter-cli-probe  +greenspotter.toml  warn  heavy greenspotter cli-probe
+pre-commit  greenspotter-size  *.rs,*.ts,*.tsx,*.go,*.py,greenspotter.toml+greenspotter.toml  warn  greenspotter size --staged
+pre-push  greenspotter-size-tree  *.rs,*.ts,*.tsx,*.go,*.py,greenspotter.toml+greenspotter.toml  warn  greenspotter size --tree

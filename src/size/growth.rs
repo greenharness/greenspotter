@@ -176,6 +176,26 @@ impl Skip {
     }
 }
 
+/// The date a current waiver (dated today or later, with a reason) holds the
+/// file's finding until: the latest such date.
+pub(super) fn waived_until(waivers: &[Waiver], today: Date) -> Option<Date> {
+    waivers
+        .iter()
+        .filter(|waiver| waiver.has_reason && waiver.date >= today)
+        .map(|waiver| waiver.date)
+        .max()
+}
+
+/// The commit growth is measured against, or the one-line diagnostic saying
+/// why there is none.
+pub(super) fn growth_base(
+    root: &Path,
+    size: &SizeConfig,
+    now: u64,
+) -> Result<Result<String, String>, Failure> {
+    Ok(base_commit(root, size, now)?.map_err(|skip| skip.diagnostic()))
+}
+
 /// The last commit on HEAD's history at or before the start of the window.
 fn base_commit(root: &Path, size: &SizeConfig, now: u64) -> Result<Result<String, Skip>, Failure> {
     let head = process::run(
@@ -202,7 +222,7 @@ fn base_commit(root: &Path, size: &SizeConfig, now: u64) -> Result<Result<String
 }
 
 /// The bytes of `spec` (`<commit>:<path>`), or none when it names nothing.
-fn blob_at(root: &Path, spec: &str) -> Result<Option<Vec<u8>>, Failure> {
+pub(super) fn blob_at(root: &Path, spec: &str) -> Result<Option<Vec<u8>>, Failure> {
     let answer = process::run_with_input(
         "git",
         &["cat-file", "--batch"],

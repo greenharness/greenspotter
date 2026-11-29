@@ -8,6 +8,7 @@ mod classify;
 mod functions;
 mod groups;
 mod growth;
+mod summary;
 mod tree;
 
 use std::io::{ErrorKind, Write};
@@ -23,6 +24,7 @@ use crate::process;
 pub(crate) const USAGE: &str = "\
 usage: greenspotter size [--staged|--tree] [-C <dir>] [--no-color]
        greenspotter size count [--tree] [-C <dir>] [--no-color]
+       greenspotter size summary [-C <dir>] [--no-color]
 
 Checks the size signals of the `[size]` section of greenspotter.toml
 (ADR-0089). Warn-only: a repository without the section prints nothing.
@@ -41,6 +43,10 @@ Checks the size signals of the `[size]` section of greenspotter.toml
           and, when there is a merge-base, there, then the functions over
           `function_lines` at HEAD (omitted, with one line on stderr, when
           ast-grep is not installed)
+  summary at most four lines of at most 80 columns on the committed tree
+          (`greenspotter.size-summary/1`, docs/formats.md): the files over
+          the ceiling, the growing ones, the package groups; a part that
+          cannot be read or is empty is left out; nothing without `[size]`
 
 flags:
   --staged      the staged signals
@@ -66,6 +72,7 @@ error.
 enum Subcommand {
     Check,
     Count,
+    Summary,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -78,6 +85,7 @@ struct Options {
 fn parse_options(args: &[String]) -> Result<Options, Failure> {
     let (subcommand, flags) = match args.first().map(String::as_str) {
         Some("count") => (Subcommand::Count, &args[1..]),
+        Some("summary") => (Subcommand::Summary, &args[1..]),
         _ => (Subcommand::Check, args),
     };
     let mut options = Options {
@@ -105,7 +113,7 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
             return Err(Failure::Usage(format!("unknown flag `{arg}`")));
         } else {
             return Err(Failure::Usage(format!(
-                "unknown subcommand or operand `{arg}` (count)"
+                "unknown subcommand or operand `{arg}` (count, summary)"
             )));
         }
     }
@@ -116,6 +124,12 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
     }
     if options.staged && options.subcommand == Subcommand::Count {
         return Err(Failure::Usage("`count` takes no `--staged`".to_string()));
+    }
+    if options.subcommand == Subcommand::Summary && (options.staged || tree) {
+        return Err(Failure::Usage(
+            "`summary` always reads the committed tree and takes no `--staged` or `--tree`"
+                .to_string(),
+        ));
     }
     Ok(options)
 }
@@ -193,6 +207,7 @@ fn execute_with(
             Ok(ratcheted + grouped)
         }
         Subcommand::Count => count(&size, root, ast_grep, out, err),
+        Subcommand::Summary => summary::run(&size, root, now_unix, out, err),
     }
 }
 
@@ -456,7 +471,11 @@ mod tests {
             parse(&["count", "--staged"]),
             Err(Failure::Usage(_))
         ));
-        assert!(matches!(parse(&["summary"]), Err(Failure::Usage(_))));
+        assert!(matches!(
+            parse(&["summary", "--tree"]),
+            Err(Failure::Usage(_))
+        ));
+        assert!(matches!(parse(&["bogus"]), Err(Failure::Usage(_))));
         assert!(matches!(parse(&["-C"]), Err(Failure::Usage(_))));
         let attached = parse(&["count", "--tree", "-Cx"]).unwrap();
         assert_eq!(attached.directory.as_deref(), Some("x"));

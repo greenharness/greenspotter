@@ -272,6 +272,38 @@ functions, except every `rand.New*` constructor (an injected seeded source,
 `random.Random` and `random.seed`. Names imported with `from` (such as
 `from os import environ`) are not matched.
 
+## `greenspotter.size-summary/1`
+
+The stdout of `greenspotter size summary`: at most four lines, every one at most
+80 columns, computed on the committed tree (HEAD) with the `[size]` section of
+`greenspotter.toml` (ADR-0089). It prints nothing at all (exit 0) when there is
+no `[size]`.
+
+```
+size (greenspotter.toml, ADR-0089):
+  files    35 over 1000 (merge-base 33); largest: src/a.rs 1500, +34 more
+  growing  src/a.rs 1500 lines, +240 in 30 d (holds-until: none)
+  groups   4 of 300+ lines; largest: check 910, graph 640, +2 more
+```
+
+- Line 1 is fixed. Line 2 is the number of production files over `ceiling`, the
+  number at the merge-base, and the largest files with their lines. Line 3 is
+  the files over the ceiling that grew by `growth_lines` or more in
+  `growth_days` days, measured at HEAD against the last commit at or before
+  that window; `holds-until: <date>` replaces `none` when a current waiver
+  stands above the file. Several entries are joined with `; `. Line 4 is the
+  package groups of `group_lines` or more lines, with the largest.
+- A line whose data cannot be read is omitted, with the cause on stderr: a
+  shallow clone or a missing base leaves out line 3 and the `(merge-base M)`
+  part of line 2; no package root with source leaves out line 4. An empty line
+  (no file over the ceiling, no growing file, no group) is omitted too; a count
+  is never printed as 0. Function length is not in the summary.
+- A path or name longer than the space left is cut in the middle with `…`; a
+  list that does not fit ends with `, +N more`, N being the items left out.
+- An unreadable or invalid `greenspotter.toml` or `[size]` prints nothing on
+  stdout, the cause on stderr, and exits 3. The exit status is otherwise 0, and
+  the summary is never coloured.
+
 ## `greengate.pack` rows
 
 amont's row grammar refuses globs in bare names, so the `greenspotter-check` row

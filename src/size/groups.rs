@@ -232,6 +232,22 @@ pub(super) fn count(size: &SizeConfig, root: &Path) -> Result<usize, Failure> {
         .count())
 }
 
+/// How many groups the committed tree has, and those at or above
+/// `group_lines`, largest first, waivers ignored.
+pub(super) fn over_limit(
+    size: &SizeConfig,
+    root: &Path,
+) -> Result<(usize, Vec<(String, usize)>), Failure> {
+    let groups = measure(size, root)?;
+    let measured = groups.len();
+    let over = groups
+        .into_iter()
+        .filter(|group| group.lines >= size.group_lines)
+        .map(|group| (group.name, group.lines))
+        .collect();
+    Ok((measured, over))
+}
+
 /// Prints the group findings of the committed tree and returns their number.
 pub(super) fn check(
     size: &SizeConfig,
