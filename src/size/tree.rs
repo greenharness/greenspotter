@@ -13,12 +13,15 @@ use super::classify::{self, Kind, Language};
 /// The production files of one revision.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Census {
+    /// Paths of the listing that are not UTF-8 and so were skipped.
+    pub(super) not_utf8: usize,
     pub(super) production_files: usize,
     /// Files with more non-blank production lines than the ceiling, largest
     /// first, then by path.
     pub(super) over_ceiling: Vec<(String, usize)>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub(super) struct Candidate {
     pub(super) path: String,
     pub(super) language: Language,
@@ -37,7 +40,10 @@ pub(super) fn census(root: &Path, revision: &str, ceiling: usize) -> Result<Cens
         process::DEADLINE,
     )
     .map_err(git_failure)?;
-    let candidates = candidates_of(&listing);
+    let Listing {
+        candidates,
+        not_utf8,
+    } = candidates_of(&listing);
     let contents = read_blobs(root, &candidates)?;
     let mut production_files = 0;
     let mut over_ceiling = Vec::new();
@@ -55,6 +61,7 @@ pub(super) fn census(root: &Path, revision: &str, ceiling: usize) -> Result<Cens
     }
     over_ceiling.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
     Ok(Census {
+        not_utf8,
         production_files,
         over_ceiling,
     })
@@ -87,7 +94,7 @@ pub(super) fn utf8_paths<'a>(
 
 /// The regular files of a `ls-tree -r -l -z` listing that are source of a
 /// counted language and are not excluded by their path.
-pub(super) fn candidates_of(listing: &[u8]) -> Vec<Candidate> {
+pub(super) fn candidates_of(listing: &[u8]) -> Listing {
     listed(listing, |path, language| {
         classify::classify_path(path, language) == Kind::Production
     })
@@ -95,7 +102,7 @@ pub(super) fn candidates_of(listing: &[u8]) -> Vec<Candidate> {
 
 /// The regular files of a listing that are source of a counted language and
 /// that `keep` accepts.
-pub(super) fn listed(listing: &[u8], keep: impl Fn(&str, Language) -> bool) -> Vec<Candidate> {
+pub(super) fn listed(listing: &[u8], keep: impl Fn(&str, Language) -> bool) -> Listing {
     let mut found = Vec::new();
     let mut not_utf8 = 0;
     for record in listing.split(|byte| *byte == 0) {
@@ -130,10 +137,26 @@ pub(super) fn listed(listing: &[u8], keep: impl Fn(&str, Language) -> bool) -> V
             object: object.to_string(),
         });
     }
-    if not_utf8 > 0 {
-        eprintln!("greenspotter size: skipped {not_utf8} path(s) of the tree that are not UTF-8");
+    Listing {
+        candidates: found,
+        not_utf8,
     }
-    found
+}
+
+/// What a `ls-tree` listing yields: the candidate files, and how many paths
+/// were skipped because they are not UTF-8.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Listing {
+    pub(super) candidates: Vec<Candidate>,
+    pub(super) not_utf8: usize,
+}
+
+/// The stderr line that tells the person paths were skipped, or nothing when
+/// none were.
+pub(super) fn not_utf8_note(count: usize) -> Option<String> {
+    (count > 0).then(|| {
+        format!("greenspotter size: skipped {count} path(s) of the tree that are not UTF-8")
+    })
 }
 
 /// The bytes of each candidate's blob, in candidate order.
@@ -199,7 +222,7 @@ pub(super) fn production_sources(root: &Path, revision: &str) -> Result<Vec<Sour
         process::DEADLINE,
     )
     .map_err(git_failure)?;
-    let candidates = candidates_of(&listing);
+    let candidates = candidates_of(&listing).candidates;
     sources_of(root, candidates)
 }
 
@@ -224,4 +247,36 @@ pub(super) fn sources_of(root: &Path, candidates: Vec<Candidate>) -> Result<Vec<
         });
     }
     Ok(sources)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(path: &[u8]) -> Vec<u8> {
+        let mut text = b"100644 blob 0123456789abcdef0123456789abcdef01234567      10\t".to_vec();
+        text.extend_from_slice(path);
+        text.push(0);
+        text
+    }
+
+    #[test]
+    fn a_path_that_is_not_utf8_is_counted_and_not_listed() {
+        let mut listing = record(b"src/ok.rs");
+        listing.extend(record(b"src/bad-\xff.rs"));
+        let found = candidates_of(&listing);
+        assert_eq!(found.not_utf8, 1);
+        assert_eq!(found.candidates.len(), 1);
+        assert_eq!(found.candidates[0].path, "src/ok.rs");
+    }
+
+    #[test]
+    fn the_note_names_the_count_and_is_absent_for_zero() {
+        assert_eq!(not_utf8_note(0), None);
+        let line = not_utf8_note(2).expect("a note for two skipped paths");
+        assert!(
+            line.starts_with("greenspotter size: skipped 2 path(s)"),
+            "{line}"
+        );
+    }
 }

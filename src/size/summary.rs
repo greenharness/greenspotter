@@ -205,6 +205,9 @@ pub(super) fn run(
     let mut lines = vec![HEADER.to_string()];
     if has_head_commit(root)? {
         let head = tree::census(root, "HEAD", size.ceiling)?;
+        if let Some(line) = tree::not_utf8_note(head.not_utf8) {
+            note(err, &line)?;
+        }
         let before = match merge_base(root)? {
             Ok(base) => Some(tree::census(root, &base, size.ceiling)?.over_ceiling.len()),
             Err(skip) => {

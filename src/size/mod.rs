@@ -363,6 +363,9 @@ fn ratchet(
         Err(skip) => return skipped(&skip, err),
     };
     let head = tree::census(root, "HEAD", size.ceiling)?;
+    if let Some(line) = tree::not_utf8_note(head.not_utf8) {
+        write_line(err, &line)?;
+    }
     let before = tree::census(root, &base, size.ceiling)?;
     if head.over_ceiling.len() <= before.over_ceiling.len() {
         return Ok(0);
@@ -397,6 +400,9 @@ fn count(
         return skipped(&Skip::NoCommit, err);
     }
     let head = tree::census(root, "HEAD", size.ceiling)?;
+    if let Some(line) = tree::not_utf8_note(head.not_utf8) {
+        write_line(err, &line)?;
+    }
     let mut text = format!(
         "production files: {}\nover {}: {}\n",
         head.production_files,

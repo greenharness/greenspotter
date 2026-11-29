@@ -183,7 +183,8 @@ fn measure(size: &SizeConfig, root: &Path) -> Result<Vec<Group>, Failure> {
                 && !(language == Language::Rust
                     && RUST_SKIPPED_GROUPS.contains(&group_of(language, relative).as_str()))
         })
-    });
+    })
+    .candidates;
     let contents = tree::read_blobs(root, &candidates)?;
     let mut grouped: BTreeMap<(usize, String), (Language, Vec<Member>)> = BTreeMap::new();
     for (candidate, bytes) in candidates.iter().zip(&contents) {
