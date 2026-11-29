@@ -75,3 +75,27 @@ Each phase is one bounded relais run (objective, write scope, acceptance command
 - Degradation fixtures: a genuinely shallow clone with no package findings makes `size --tree` exit 0, stdout empty, with exactly one stderr diagnostic; adding a qualifying package group preserves its finding and exits 1. Missing ast-grep with a growth finding still exits 1. Complete HEAD history without a default base ref still evaluates staged growth.
 
 <!-- panel: repos=greenspotter adds=lang:rust,contract reviewers=backend,lang:rust,lang:typescript,architect,po,tui,unix,codex body-sha=d670cef2ccd0 -->
+
+## Outcome
+
+Phases 1 to 5 are implemented on `prog/code-size-signals/t09-size`, one relais run each (all `accepted`; Phase 1 first stopped on `disk_low` and was recovered with a `verify` run of the kept candidate). Phase 6 (release 0.22.0) follows in its own PR after this merges, as 0.21.0 did (CHANGELOG, `Cargo.toml`, `Cargo.lock` and `npm/eslint-config`; the plan's Phase 6 file list missed the npm package).
+
+Observed before the push (greenspotter debug build; t01/t04 re-run on the same SHA in the same session; greenspotter counts the four languages together, so t01's per-language runs are summed):
+
+| Check | Input | Expected (t01/t04) | Actual |
+|---|---|---|---|
+| P1 files, relais `a14d2c2b6` | `size count --tree` | rust 229 + ts 26 + py 9 = 264 production; over 1000: 35 + 2 + 0 = 37 | 264; 37 |
+| P3 functions over 100 | `size count --tree` | relais 99 + 3 + 1 = 103; sre-agent `785d2f093` 20; duro-app `12050e407` 39; homelab-preview-operator `d94f87f92` 7; duro-operator `2b28d95ac` 1 | 103; 20; 39; 7; 1 |
+| P4 groups over 300 | `size count --tree` | relais 34, sre-agent 21 | 34; 21 |
+| P2 staged growth, relais | 250 production lines added to the top of `holdout.rs`, staged | finding; none under a future waiver; `waiver expired` under a past one | `holdout.rs:1 growth +411 lines in 30 d (limit 200)` exit 1; silent exit 0; `waiver expired 2020-01-01` exit 1 |
+| P5 summary | `size summary` on relais, sre-agent | at most 4 lines, 80 columns | 4 lines, widest 80 characters |
+| P5 `cli-probe` | `greenspotter cli-probe` | exit 0 | 5 PASS |
+| Run time, relais, debug build | `size --tree`, `size --staged` (one file), `size summary` | pre-commit p95 under 2 s | 0.99 s, 0.36 s, 2.6 s |
+
+Carried review items: the finding formats for growth and expired waivers, the Phase 2 acceptance on the finding line, BrokenPipe and the temporary directory's cleanup were put in the run contracts. The day-14 waived-or-wrong share is for t11 to t14.
+
+## Decision log
+
+- 2026-11-29: t01's per-language scripts are compared by their sum, because `size` counts rust, go, ts and py in one run (Phase 1's acceptance said one language).
+- 2026-11-29: a package group's waiver sits in the group's entry file (`<g>/mod.rs`, `<g>.rs`, `__init__.py`, `index.ts`, the first Go file), since a directory has no comment line.
+- 2026-11-29: the two Go pilots are homelab-preview-operator and duro-operator.
