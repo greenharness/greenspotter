@@ -15,6 +15,7 @@ mod learn;
 mod process;
 mod reviewed_by;
 mod ruling;
+mod size;
 mod sync;
 
 use std::process::ExitCode;
@@ -36,6 +37,7 @@ commands:
   sync        write the settings that make clippy, ruff, pyright (Python),
               golangci-lint (Go) and eslint (TypeScript) police suppressions
   layers      show the [architecture] contract: `summary`, `explain [PATH]`
+  size        the code-size signals of the [size] section: `size`, `size count`
   cli-probe   black-box help, version and exit-code checks of a CLI
   help        `greenspotter help <command>` prints that command's usage
 
@@ -65,6 +67,7 @@ fn usage_of(command: Option<&str>) -> &'static str {
         Some("learn") => learn::USAGE,
         Some("sync") => sync::USAGE,
         Some("layers") => layers::USAGE,
+        Some("size") => size::USAGE,
         Some("cli-probe") => cli_probe::USAGE,
         _ => USAGE,
     }
@@ -91,7 +94,7 @@ fn main() -> ExitCode {
             }
             Some(
                 command @ ("coverage" | "check" | "candidates" | "ruling-record" | "learn" | "sync"
-                | "layers" | "cli-probe"),
+                | "layers" | "size" | "cli-probe"),
             ) => {
                 print!("{}", usage_of(Some(command)));
                 ExitCode::SUCCESS
@@ -125,6 +128,18 @@ fn main() -> ExitCode {
             }
             Err(Failure::CouldNotRun(cause)) => {
                 eprintln!("greenspotter layers: {cause}");
+                ExitCode::from(EXIT_COULD_NOT_RUN)
+            }
+        },
+        Some("size") => match size::run(&args[1..]) {
+            Ok(0) => ExitCode::SUCCESS,
+            Ok(_) => ExitCode::from(EXIT_FINDINGS),
+            Err(Failure::Usage(cause)) => {
+                eprintln!("greenspotter size: {cause}; try `greenspotter size --help`");
+                ExitCode::from(EXIT_USAGE)
+            }
+            Err(Failure::CouldNotRun(cause)) => {
+                eprintln!("greenspotter size: {cause}");
                 ExitCode::from(EXIT_COULD_NOT_RUN)
             }
         },
