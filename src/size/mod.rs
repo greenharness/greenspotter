@@ -6,6 +6,7 @@
 
 mod classify;
 mod functions;
+mod groups;
 mod growth;
 mod tree;
 
@@ -182,7 +183,15 @@ fn execute_with(
         return Ok(growing + long);
     }
     match options.subcommand {
-        Subcommand::Check => ratchet(&size, root, out, err),
+        Subcommand::Check => {
+            let ratcheted = ratchet(&size, root, out, err)?;
+            let grouped = if has_head_commit(root) {
+                groups::check(&size, root, now_unix, out)?
+            } else {
+                0
+            };
+            Ok(ratcheted + grouped)
+        }
         Subcommand::Count => count(&size, root, ast_grep, out, err),
     }
 }
@@ -319,6 +328,11 @@ fn count(
     if let Some(over) = functions::count_tree(size, root, ast_grep, "HEAD", err)? {
         text.push_str(&format!("functions over {}: {over}\n", size.function_lines));
     }
+    text.push_str(&format!(
+        "groups over {}: {}\n",
+        size.group_lines,
+        groups::count(size, root)?
+    ));
     write_all(out, &text)?;
     Ok(0)
 }

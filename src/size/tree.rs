@@ -62,6 +62,14 @@ pub(super) fn census(root: &Path, revision: &str, ceiling: usize) -> Result<Cens
 /// The regular files of a `ls-tree -r -l -z` listing that are source of a
 /// counted language and are not excluded by their path.
 pub(super) fn candidates_of(listing: &[u8]) -> Vec<Candidate> {
+    listed(listing, |path, language| {
+        classify::classify_path(path, language) == Kind::Production
+    })
+}
+
+/// The regular files of a listing that are source of a counted language and
+/// that `keep` accepts.
+pub(super) fn listed(listing: &[u8], keep: impl Fn(&str, Language) -> bool) -> Vec<Candidate> {
     let mut found = Vec::new();
     for record in listing.split(|byte| *byte == 0) {
         let Some(tab) = record.iter().position(|byte| *byte == b'\t') else {
@@ -85,7 +93,7 @@ pub(super) fn candidates_of(listing: &[u8]) -> Vec<Candidate> {
         let Some(language) = classify::language_of(path) else {
             continue;
         };
-        if classify::classify_path(path, language) != Kind::Production {
+        if !keep(path, language) {
             continue;
         }
         found.push(Candidate {

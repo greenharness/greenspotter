@@ -105,7 +105,7 @@ pub(super) fn parse_waiver(line: &str, line_number: usize) -> Option<Waiver> {
 }
 
 /// The waivers in the file's leading comment lines, before any code line.
-fn file_waivers(text: &str, style: CommentStyle) -> Vec<Waiver> {
+pub(super) fn file_waivers(text: &str, style: CommentStyle) -> Vec<Waiver> {
     let mut found = Vec::new();
     for (index, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
