@@ -155,7 +155,7 @@ fn parse_ranges(printed: &str) -> Result<Vec<(String, usize, usize)>, Failure> {
                 .and_then(|range| range.get(edge))
                 .and_then(|edge| edge.get("line"))
                 .and_then(serde_json::Value::as_u64)
-                .map(|line| line as usize)
+                .and_then(|line| usize::try_from(line).ok())
         };
         let start = line_of("start").ok_or_else(|| broken("`range.start.line`"))?;
         let end = line_of("end").ok_or_else(|| broken("`range.end.line`"))?;

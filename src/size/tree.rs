@@ -97,6 +97,7 @@ pub(super) fn candidates_of(listing: &[u8]) -> Vec<Candidate> {
 /// that `keep` accepts.
 pub(super) fn listed(listing: &[u8], keep: impl Fn(&str, Language) -> bool) -> Vec<Candidate> {
     let mut found = Vec::new();
+    let mut not_utf8 = 0;
     for record in listing.split(|byte| *byte == 0) {
         let Some(tab) = record.iter().position(|byte| *byte == b'\t') else {
             continue;
@@ -105,6 +106,7 @@ pub(super) fn listed(listing: &[u8], keep: impl Fn(&str, Language) -> bool) -> V
             continue;
         };
         let Ok(path) = std::str::from_utf8(&record[tab + 1..]) else {
+            not_utf8 += 1;
             continue;
         };
         let mut fields = meta.split_whitespace();
@@ -127,6 +129,9 @@ pub(super) fn listed(listing: &[u8], keep: impl Fn(&str, Language) -> bool) -> V
             language,
             object: object.to_string(),
         });
+    }
+    if not_utf8 > 0 {
+        eprintln!("greenspotter size: skipped {not_utf8} path(s) of the tree that are not UTF-8");
     }
     found
 }

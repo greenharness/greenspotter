@@ -279,31 +279,39 @@ fn git_output(root: &Path, args: &[&str]) -> Result<String, process::Failure> {
     process::run("git", args, root, process::DEADLINE)
 }
 
-/// Whether HEAD names a commit: only git's exit status 1 from
-/// `git rev-parse --verify --quiet` says it does not; any other ending is
-/// a failure to find out.
-fn head_commit_verdict(ended: Result<Ended, process::Failure>) -> Result<bool, Failure> {
-    const COMMAND: &str = "git rev-parse --verify --quiet HEAD";
+/// Whether a git query that answers by exit status says yes: exit status 0
+/// is yes and exit status 1 is no (`rev-parse --verify --quiet` with no such
+/// ref, `merge-base` with no common ancestor); any other ending is a
+/// failure to find out.
+fn exit_one_means_no(
+    ended: Result<Ended, process::Failure>,
+    command: &str,
+) -> Result<bool, Failure> {
     match ended {
         Ok(Ended::Exited(status)) if status.success() => Ok(true),
         Ok(Ended::Exited(status)) if status.code() == Some(1) => Ok(false),
         Ok(Ended::Exited(status)) => Err(Failure::CouldNotRun(format!(
-            "`{COMMAND}` failed ({status})"
+            "`{command}` failed ({status})"
         ))),
         Ok(Ended::TimedOut) => Err(Failure::CouldNotRun(format!(
-            "`{COMMAND}` did not answer in time"
+            "`{command}` did not answer in time"
         ))),
         Err(cause) => Err(Failure::CouldNotRun(cause.into_message())),
     }
 }
 
+/// Asks git a question that it answers by exit status, and names the exact
+/// command in a failure.
+fn git_asks(root: &Path, args: &[&str]) -> Result<bool, Failure> {
+    let command = format!("git {}", args.join(" "));
+    exit_one_means_no(
+        process::run_status("git", args, root, process::DEADLINE),
+        &command,
+    )
+}
+
 pub(super) fn has_head_commit(root: &Path) -> Result<bool, Failure> {
-    head_commit_verdict(process::run_status(
-        "git",
-        &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
-        root,
-        process::DEADLINE,
-    ))
+    git_asks(root, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
 }
 
 /// Why history cannot be read at all: no commit yet, or a shallow clone.
@@ -324,14 +332,17 @@ pub(super) fn merge_base(root: &Path) -> Result<Result<String, Skip>, Failure> {
     }
     for base_ref in DEFAULT_BASE_REFS {
         let commit = format!("{base_ref}^{{commit}}");
-        if git_output(root, &["rev-parse", "--verify", "--quiet", &commit]).is_err() {
+        if !git_asks(root, &["rev-parse", "--verify", "--quiet", &commit])? {
             continue;
         }
-        if let Ok(base) = git_output(root, &["merge-base", "HEAD", base_ref]) {
-            let base = base.trim();
-            if !base.is_empty() {
-                return Ok(Ok(base.to_string()));
-            }
+        if !git_asks(root, &["merge-base", "HEAD", base_ref])? {
+            continue;
+        }
+        let base = git_output(root, &["merge-base", "HEAD", base_ref])
+            .map_err(|cause| Failure::CouldNotRun(cause.into_message()))?;
+        let base = base.trim();
+        if !base.is_empty() {
+            return Ok(Ok(base.to_string()));
         }
     }
     Ok(Err(Skip::NoMergeBase))
@@ -724,18 +735,21 @@ mod tests {
     #[test]
     fn head_commit_is_absent_only_on_exit_status_one() {
         let exited = |code: i32| Ok(Ended::Exited(std::process::ExitStatus::from_raw(code << 8)));
-        assert_eq!(head_commit_verdict(exited(0)), Ok(true));
-        assert_eq!(head_commit_verdict(exited(1)), Ok(false));
+        assert_eq!(exit_one_means_no(exited(0), "git test"), Ok(true));
+        assert_eq!(exit_one_means_no(exited(1), "git test"), Ok(false));
         assert!(matches!(
-            head_commit_verdict(exited(128)),
+            exit_one_means_no(exited(128), "git test"),
             Err(Failure::CouldNotRun(_))
         ));
         assert!(matches!(
-            head_commit_verdict(Ok(Ended::TimedOut)),
+            exit_one_means_no(Ok(Ended::TimedOut), "git test"),
             Err(Failure::CouldNotRun(_))
         ));
         assert!(matches!(
-            head_commit_verdict(Err(process::Failure::Missing("git".to_string()))),
+            exit_one_means_no(
+                Err(process::Failure::Missing("git".to_string())),
+                "git test"
+            ),
             Err(Failure::CouldNotRun(_))
         ));
     }

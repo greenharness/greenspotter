@@ -319,9 +319,9 @@ mod tests {
     fn summarize(dir: &Path) -> (Result<usize, Failure>, String, String) {
         let options = parse_options(&["summary".to_string()]).unwrap();
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let result = execute(&options, dir, NOW, &mut out, &mut err);
+        let outcome = execute(&options, dir, NOW, &mut out, &mut err);
         (
-            result,
+            outcome,
             String::from_utf8(out).unwrap(),
             String::from_utf8(err).unwrap(),
         )
@@ -342,9 +342,9 @@ mod tests {
             "greenspotter.toml",
             "[architecture]\ncycles = true\n",
         );
-        let (result, out, err) = summarize(&scratch.0);
+        let (outcome, out, err) = summarize(&scratch.0);
         assert_eq!(
-            (result.unwrap(), out, err),
+            (outcome.unwrap(), out, err),
             (0, String::new(), String::new())
         );
     }
@@ -353,8 +353,11 @@ mod tests {
     fn invalid_size_section_prints_nothing_on_stdout() {
         let scratch = Scratch::new("invalid");
         write(&scratch.0, "greenspotter.toml", "[size]\nceiling = 0\n");
-        let (result, out, _) = summarize(&scratch.0);
-        assert!(matches!(result, Err(Failure::CouldNotRun(_))), "{result:?}");
+        let (outcome, out, _) = summarize(&scratch.0);
+        assert!(
+            matches!(outcome, Err(Failure::CouldNotRun(_))),
+            "{outcome:?}"
+        );
         assert_eq!(out, "");
     }
 
@@ -365,8 +368,8 @@ mod tests {
         write(&scratch.0, "src/grown.rs", &lines_of(40));
         write(&scratch.0, "src/second.rs", &lines_of(35));
         commit(&scratch.0);
-        let (result, out, err) = summarize(&scratch.0);
-        assert_eq!(result.unwrap(), 0);
+        let (outcome, out, err) = summarize(&scratch.0);
+        assert_eq!(outcome.unwrap(), 0);
         assert_eq!(err, "");
         assert_fits(&out);
         let shown: Vec<&str> = out.lines().collect();
@@ -411,8 +414,8 @@ mod tests {
             "empty",
             "[size]\nceiling = 10\ngrowth_lines = 200\ngroup_lines = 1000\npackage_root = \"src\"\n",
         );
-        let (result, out, err) = summarize(&scratch.0);
-        assert_eq!(result.unwrap(), 0);
+        let (outcome, out, err) = summarize(&scratch.0);
+        assert_eq!(outcome.unwrap(), 0);
         assert_eq!(err, "");
         assert_eq!(
             out,
@@ -428,8 +431,8 @@ mod tests {
         let clone = Scratch::new("shallow-clone");
         let url = format!("file://{}", source.0.display());
         git(&clone.0, &["clone", "-q", "--depth", "1", &url, "."]);
-        let (result, out, err) = summarize(&clone.0);
-        assert_eq!(result.unwrap(), 0);
+        let (outcome, out, err) = summarize(&clone.0);
+        assert_eq!(outcome.unwrap(), 0);
         assert!(err.contains("shallow"), "{err}");
         assert_fits(&out);
         assert!(!out.contains("merge-base"), "{out}");
@@ -450,8 +453,8 @@ mod tests {
             );
         }
         commit(&scratch.0);
-        let (result, out, _) = summarize(&scratch.0);
-        assert_eq!(result.unwrap(), 0);
+        let (outcome, out, _) = summarize(&scratch.0);
+        assert_eq!(outcome.unwrap(), 0);
         assert_fits(&out);
         let shown: Vec<&str> = out.lines().collect();
         assert!(shown[1].contains('…') && shown[1].contains(", +"), "{out}");
