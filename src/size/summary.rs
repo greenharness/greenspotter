@@ -13,7 +13,7 @@ use crate::coverage::Failure;
 
 use super::classify;
 use super::growth::{self, Date};
-use super::{groups, has_head_commit, merge_base, tree, Skip};
+use super::{groups, has_head_commit, merge_base, tree, write_all, Skip, RATCHET};
 
 /// Every summary line is at most this many columns.
 const WIDTH: usize = 80;
@@ -203,12 +203,12 @@ pub(super) fn run(
     err: &mut impl Write,
 ) -> Result<usize, Failure> {
     let mut lines = vec![HEADER.to_string()];
-    if has_head_commit(root) {
+    if has_head_commit(root)? {
         let head = tree::census(root, "HEAD", size.ceiling)?;
         let before = match merge_base(root)? {
             Ok(base) => Some(tree::census(root, &base, size.ceiling)?.over_ceiling.len()),
             Err(skip) => {
-                note(err, &skip.diagnostic())?;
+                note(err, &skip.diagnostic(RATCHET))?;
                 None
             }
         };
@@ -216,17 +216,12 @@ pub(super) fn run(
         lines.extend(growing_line(size, root, now, &head.over_ceiling, err)?);
         lines.extend(groups_line(size, root, err)?);
     } else {
-        note(err, &Skip::NoCommit.diagnostic())?;
+        note(err, &Skip::NoCommit.diagnostic(RATCHET))?;
     }
     let mut text = lines.join("\n");
     text.push('\n');
-    match out.write_all(text.as_bytes()) {
-        Ok(()) => Ok(0),
-        Err(cause) if cause.kind() == std::io::ErrorKind::BrokenPipe => Ok(0),
-        Err(cause) => Err(Failure::CouldNotRun(format!(
-            "cannot write to stdout: {cause}"
-        ))),
-    }
+    write_all(out, &text)?;
+    Ok(0)
 }
 
 #[cfg(test)]
@@ -250,8 +245,7 @@ mod tests {
                 "greenspotter-summary-{name}-{}",
                 std::process::id()
             ));
-            // A leftover of an earlier run may or may not exist.
-            std::fs::remove_dir_all(&dir).unwrap_or(());
+            std::fs::remove_dir_all(&dir).unwrap_or(()); // no leftover is the normal case
             std::fs::create_dir_all(&dir).unwrap();
             Scratch(dir)
         }
@@ -259,8 +253,7 @@ mod tests {
 
     impl Drop for Scratch {
         fn drop(&mut self) {
-            // Best-effort cleanup of a temporary directory.
-            std::fs::remove_dir_all(&self.0).unwrap_or(());
+            std::fs::remove_dir_all(&self.0).unwrap_or(()); // best-effort cleanup of a scratch directory
         }
     }
 

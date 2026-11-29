@@ -2,6 +2,7 @@
 //! tree is listed with `git ls-tree`, and only the blobs the path classifier
 //! leaves as candidates are read, through one `git cat-file --batch`.
 
+use std::io::Write;
 use std::path::Path;
 
 use crate::coverage::Failure;
@@ -57,6 +58,31 @@ pub(super) fn census(root: &Path, revision: &str, ceiling: usize) -> Result<Cens
         production_files,
         over_ceiling,
     })
+}
+
+/// The paths of a NUL-separated listing that are UTF-8; each one that is
+/// not is skipped with one line on `err` naming it.
+pub(super) fn utf8_paths<'a>(
+    listing: &'a [u8],
+    err: &mut impl Write,
+) -> Result<Vec<&'a str>, Failure> {
+    let mut paths = Vec::new();
+    for raw in listing
+        .split(|byte| *byte == 0)
+        .filter(|raw| !raw.is_empty())
+    {
+        match std::str::from_utf8(raw) {
+            Ok(path) => paths.push(path),
+            Err(_) => super::write_line(
+                err,
+                &format!(
+                    "greenspotter size: skipped {}: the path is not UTF-8",
+                    String::from_utf8_lossy(raw)
+                ),
+            )?,
+        }
+    }
+    Ok(paths)
 }
 
 /// The regular files of a `ls-tree -r -l -z` listing that are source of a

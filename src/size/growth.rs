@@ -13,6 +13,7 @@ use crate::coverage::Failure;
 use crate::process;
 
 use super::classify::{self, Kind};
+use super::{history_gap, tree, write_all, write_line, Skip, GROWTH};
 
 const SECONDS_PER_DAY: u64 = 86_400;
 const WAIVER_MARKER: &str = "holds-until:";
@@ -152,30 +153,6 @@ fn git_bytes(root: &Path, args: &[&str]) -> Result<Vec<u8>, Failure> {
     process::run_bytes("git", args, root, process::DEADLINE).map_err(git_failure)
 }
 
-/// Why growth cannot be measured, with the fix.
-enum Skip {
-    NoCommit,
-    Shallow,
-    NoBase(usize),
-}
-
-impl Skip {
-    fn diagnostic(&self) -> String {
-        let (cause, fix) = match self {
-            Skip::NoCommit => ("HEAD names no commit".to_string(), "make a first commit"),
-            Skip::Shallow => (
-                "this is a shallow clone, so history is incomplete".to_string(),
-                "git fetch --unshallow",
-            ),
-            Skip::NoBase(days) => (
-                format!("no commit at or before {days} days ago"),
-                "wait until the history is that old, or git fetch --unshallow",
-            ),
-        };
-        format!("greenspotter size: skipped growth: {cause}; fix: {fix}")
-    }
-}
-
 /// The date a current waiver (dated today or later, with a reason) holds the
 /// file's finding until: the latest such date.
 pub(super) fn waived_until(waivers: &[Waiver], today: Date) -> Option<Date> {
@@ -193,30 +170,23 @@ pub(super) fn growth_base(
     size: &SizeConfig,
     now: u64,
 ) -> Result<Result<String, String>, Failure> {
-    Ok(base_commit(root, size, now)?.map_err(|skip| skip.diagnostic()))
+    Ok(base_commit(root, size, now)?.map_err(|skip| skip.diagnostic(GROWTH)))
 }
 
 /// The last commit on HEAD's history at or before the start of the window.
 fn base_commit(root: &Path, size: &SizeConfig, now: u64) -> Result<Result<String, Skip>, Failure> {
-    let head = process::run(
-        "git",
-        &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
-        root,
-        process::DEADLINE,
-    );
-    if head.is_err() {
-        return Ok(Err(Skip::NoCommit));
+    if let Some(skip) = history_gap(root)? {
+        return Ok(Err(skip));
     }
-    let shallow = git_bytes(root, &["rev-parse", "--is-shallow-repository"])?;
-    if String::from_utf8_lossy(&shallow).trim() == "true" {
-        return Ok(Err(Skip::Shallow));
-    }
-    let window = size.growth_days as u64 * SECONDS_PER_DAY;
-    let before = format!("--before={}", now.saturating_sub(window));
+    let window = (size.growth_days as u64).saturating_mul(SECONDS_PER_DAY);
+    let Some(cutoff) = now.checked_sub(window).filter(|cutoff| *cutoff > 0) else {
+        return Ok(Err(Skip::NoOldCommit(size.growth_days)));
+    };
+    let before = format!("--before={cutoff}");
     let found = git_bytes(root, &["rev-list", "-1", &before, "HEAD"])?;
     let commit = String::from_utf8_lossy(&found).trim().to_string();
     if commit.is_empty() {
-        return Ok(Err(Skip::NoBase(size.growth_days)));
+        return Ok(Err(Skip::NoOldCommit(size.growth_days)));
     }
     Ok(Ok(commit))
 }
@@ -258,7 +228,11 @@ struct Staged {
     lines: usize,
 }
 
-fn staged_over_ceiling(root: &Path, ceiling: usize) -> Result<Vec<Staged>, Failure> {
+fn staged_over_ceiling(
+    root: &Path,
+    ceiling: usize,
+    err: &mut impl Write,
+) -> Result<Vec<Staged>, Failure> {
     let listing = git_bytes(
         root,
         &[
@@ -270,13 +244,7 @@ fn staged_over_ceiling(root: &Path, ceiling: usize) -> Result<Vec<Staged>, Failu
         ],
     )?;
     let mut found = Vec::new();
-    for raw in listing
-        .split(|byte| *byte == 0)
-        .filter(|raw| !raw.is_empty())
-    {
-        let Ok(path) = std::str::from_utf8(raw) else {
-            continue;
-        };
+    for path in tree::utf8_paths(&listing, err)? {
         let Some(language) = classify::language_of(path) else {
             continue;
         };
@@ -319,16 +287,14 @@ pub(super) fn check(
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> Result<usize, Failure> {
-    let staged = staged_over_ceiling(root, size.ceiling)?;
+    let staged = staged_over_ceiling(root, size.ceiling, err)?;
     if staged.is_empty() {
         return Ok(0);
     }
     let base = match base_commit(root, size, now)? {
         Ok(base) => base,
         Err(skip) => {
-            writeln!(err, "{}", skip.diagnostic()).map_err(|cause| {
-                Failure::CouldNotRun(format!("cannot write to stderr: {cause}"))
-            })?;
+            write_line(err, &skip.diagnostic(GROWTH))?;
             return Ok(0);
         }
     };
@@ -371,8 +337,7 @@ pub(super) fn check(
         }
         findings += 1;
     }
-    out.write_all(text.as_bytes())
-        .map_err(|cause| Failure::CouldNotRun(format!("cannot write to stdout: {cause}")))?;
+    write_all(out, &text)?;
     Ok(findings)
 }
 
@@ -393,8 +358,7 @@ mod tests {
         fn new(name: &str) -> Scratch {
             let dir = std::env::temp_dir()
                 .join(format!("greenspotter-growth-{name}-{}", std::process::id()));
-            // A leftover of an earlier run may or may not exist.
-            std::fs::remove_dir_all(&dir).unwrap_or(());
+            std::fs::remove_dir_all(&dir).unwrap_or(()); // no leftover is the normal case
             std::fs::create_dir_all(&dir).unwrap();
             Scratch(dir)
         }
@@ -402,8 +366,7 @@ mod tests {
 
     impl Drop for Scratch {
         fn drop(&mut self) {
-            // Best-effort cleanup of a temporary directory.
-            std::fs::remove_dir_all(&self.0).unwrap_or(());
+            std::fs::remove_dir_all(&self.0).unwrap_or(()); // best-effort cleanup of a scratch directory
         }
     }
 
@@ -475,9 +438,9 @@ mod tests {
 
     fn run(dir: &Path) -> (Result<usize, Failure>, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let result = check(&config(), dir, NOW, &mut out, &mut err);
+        let outcome = check(&config(), dir, NOW, &mut out, &mut err);
         (
-            result,
+            outcome,
             String::from_utf8(out).unwrap(),
             String::from_utf8(err).unwrap(),
         )
@@ -487,8 +450,8 @@ mod tests {
     fn growth_over_the_limit_is_a_finding_with_a_hint() {
         let scratch = repository("over");
         stage(&scratch.0, "src.rs", &lines(40));
-        let (result, out, err) = run(&scratch.0);
-        assert_eq!(result.unwrap(), 1);
+        let (outcome, out, err) = run(&scratch.0);
+        assert_eq!(outcome.unwrap(), 1);
         assert_eq!(
             out,
             "src.rs:1 growth +28 lines in 30 d (limit 20)\n  waive: add `// holds-until: YYYY-MM-DD — <reason>` on line 1\n"
@@ -500,8 +463,8 @@ mod tests {
     fn growth_under_the_limit_is_not_a_finding() {
         let scratch = repository("under");
         stage(&scratch.0, "src.rs", &lines(31));
-        let (result, out, _) = run(&scratch.0);
-        assert_eq!((result.unwrap(), out.as_str()), (0, ""));
+        let (outcome, out, _) = run(&scratch.0);
+        assert_eq!((outcome.unwrap(), out.as_str()), (0, ""));
     }
 
     #[test]
@@ -513,15 +476,15 @@ mod tests {
             "src.rs",
             &format!("// holds-until: 2099-01-01 — one writer today\n{body}"),
         );
-        let (result, out, _) = run(&scratch.0);
-        assert_eq!((result.unwrap(), out.as_str()), (0, ""));
+        let (outcome, out, _) = run(&scratch.0);
+        assert_eq!((outcome.unwrap(), out.as_str()), (0, ""));
         stage(
             &scratch.0,
             "src.rs",
             &format!("// holds-until: 2020-02-01 — one writer today\n{body}"),
         );
-        let (result, out, _) = run(&scratch.0);
-        assert_eq!(result.unwrap(), 1);
+        let (outcome, out, _) = run(&scratch.0);
+        assert_eq!(outcome.unwrap(), 1);
         assert!(
             out.starts_with("src.rs:1 waiver expired 2020-02-01\n  waive: add `// holds-until"),
             "{out}"
@@ -536,8 +499,8 @@ mod tests {
             "src.rs",
             &format!("// holds-until: 2099-01-01\n{}", lines(40)),
         );
-        let (result, out, _) = run(&scratch.0);
-        assert_eq!(result.unwrap(), 1);
+        let (outcome, out, _) = run(&scratch.0);
+        assert_eq!(outcome.unwrap(), 1);
         assert!(out.starts_with("src.rs:1 waiver has no reason\n"), "{out}");
     }
 
@@ -549,8 +512,8 @@ mod tests {
             "src.rs",
             &format!("// holds-until: f129 — a gap\n{}", lines(40)),
         );
-        let (result, out, _) = run(&scratch.0);
-        assert_eq!(result.unwrap(), 1);
+        let (outcome, out, _) = run(&scratch.0);
+        assert_eq!(outcome.unwrap(), 1);
         assert!(out.starts_with("src.rs:1 growth +"), "{out}");
     }
 
@@ -569,8 +532,8 @@ mod tests {
                 .replace("<reason>", "because")
                 .replace('—', dash);
             stage(&scratch.0, "src.rs", &format!("{pasted}\n{}", lines(40)));
-            let (result, out, _) = run(&scratch.0);
-            assert_eq!((result.unwrap(), out.as_str()), (0, ""), "dash {dash}");
+            let (outcome, out, _) = run(&scratch.0);
+            assert_eq!((outcome.unwrap(), out.as_str()), (0, ""), "dash {dash}");
         }
     }
 
@@ -579,8 +542,8 @@ mod tests {
         let scratch = repository("rename");
         git(&scratch.0, &["mv", "src.rs", "moved.rs"]);
         stage(&scratch.0, "moved.rs", &lines(31));
-        let (result, out, _) = run(&scratch.0);
-        assert_eq!(result.unwrap(), 1);
+        let (outcome, out, _) = run(&scratch.0);
+        assert_eq!(outcome.unwrap(), 1);
         assert!(out.starts_with("moved.rs:1 growth +31 lines"), "{out}");
     }
 
@@ -589,13 +552,13 @@ mod tests {
         let scratch = repository("blob");
         stage(&scratch.0, "src.rs", &lines(40));
         write(&scratch.0, "src.rs", &lines(12));
-        let (result, out, _) = run(&scratch.0);
-        assert_eq!(result.unwrap(), 1);
+        let (outcome, out, _) = run(&scratch.0);
+        assert_eq!(outcome.unwrap(), 1);
         assert!(out.starts_with("src.rs:1 growth +28 lines"), "{out}");
         stage(&scratch.0, "src.rs", &lines(12));
         write(&scratch.0, "src.rs", &lines(40));
-        let (result, out, _) = run(&scratch.0);
-        assert_eq!((result.unwrap(), out.as_str()), (0, ""));
+        let (outcome, out, _) = run(&scratch.0);
+        assert_eq!((outcome.unwrap(), out.as_str()), (0, ""));
     }
 
     #[test]
@@ -607,10 +570,38 @@ mod tests {
         let url = format!("file://{}", source.0.display());
         git(&clone.0, &["clone", "-q", "--depth", "1", &url, "."]);
         stage(&clone.0, "src.rs", &lines(60));
-        let (result, out, err) = run(&clone.0);
-        assert_eq!((result.unwrap(), out.as_str()), (0, ""));
+        let (outcome, out, err) = run(&clone.0);
+        assert_eq!((outcome.unwrap(), out.as_str()), (0, ""));
         assert_eq!(err.lines().count(), 1, "{err}");
         assert!(err.contains("git fetch --unshallow"), "{err}");
+    }
+
+    #[test]
+    fn closed_output_keeps_the_findings_count_not_a_failure() {
+        let scratch = repository("closed");
+        stage(&scratch.0, "src.rs", &lines(40));
+        let outcome = check(
+            &config(),
+            &scratch.0,
+            NOW,
+            &mut crate::size::ClosedPipe,
+            &mut Vec::new(),
+        );
+        assert_eq!(outcome.unwrap(), 1);
+    }
+
+    #[test]
+    fn a_window_too_long_to_multiply_saturates_instead_of_overflowing() {
+        let scratch = repository("saturate");
+        stage(&scratch.0, "src.rs", &lines(40));
+        let mut size = config();
+        size.growth_days = usize::MAX;
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let outcome = check(&size, &scratch.0, NOW, &mut out, &mut err);
+        assert_eq!((outcome.unwrap(), out.len()), (0, 0));
+        let err = String::from_utf8(err).unwrap();
+        assert_eq!(err.lines().count(), 1, "{err}");
+        assert!(err.contains("no commit at or before"), "{err}");
     }
 
     #[test]

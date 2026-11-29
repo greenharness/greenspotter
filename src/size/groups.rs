@@ -17,6 +17,7 @@ use crate::process;
 use super::classify::Language;
 use super::growth::{self, Date, Standing};
 use super::tree;
+use super::write_all;
 
 const DEFAULT_PACKAGE_ROOT: &str = "src";
 const GENERATED_MARKERS: [&str; 4] = [
@@ -287,8 +288,7 @@ pub(super) fn check(
         }
         findings += 1;
     }
-    out.write_all(text.as_bytes())
-        .map_err(|cause| Failure::CouldNotRun(format!("cannot write to stdout: {cause}")))?;
+    write_all(out, &text)?;
     Ok(findings)
 }
 
@@ -303,16 +303,14 @@ mod tests {
 
     impl Drop for Scratch {
         fn drop(&mut self) {
-            // Best-effort cleanup of a temporary directory.
-            std::fs::remove_dir_all(&self.0).unwrap_or(());
+            std::fs::remove_dir_all(&self.0).unwrap_or(()); // best-effort cleanup of a scratch directory
         }
     }
 
     fn scratch(name: &str) -> Scratch {
         let dir =
             std::env::temp_dir().join(format!("greenspotter-groups-{name}-{}", std::process::id()));
-        // A leftover of an earlier run may or may not exist.
-        std::fs::remove_dir_all(&dir).unwrap_or(());
+        std::fs::remove_dir_all(&dir).unwrap_or(()); // no leftover is the normal case
         std::fs::create_dir_all(&dir).unwrap();
         Scratch(dir)
     }
@@ -366,8 +364,8 @@ mod tests {
         let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
         let options = parse_options(&args).unwrap();
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let result = execute(&options, dir, 1_800_000_000, &mut out, &mut err);
-        (result, String::from_utf8(out).unwrap())
+        let outcome = execute(&options, dir, 1_800_000_000, &mut out, &mut err);
+        (outcome, String::from_utf8(out).unwrap())
     }
 
     #[test]
@@ -389,8 +387,8 @@ mod tests {
                 ("src/other/tests.rs", lines(400)),
             ],
         );
-        let (result, out) = run(&scratch.0, &[]);
-        assert_eq!(result.unwrap(), 1);
+        let (outcome, out) = run(&scratch.0, &[]);
+        assert_eq!(outcome.unwrap(), 1);
         assert_eq!(
             out,
             "src/big/mod.rs:1 group big 300 lines (limit 300)\n  \
@@ -413,8 +411,8 @@ mod tests {
                 ("src/pkg/real.py", format!("# a comment\n{}", lines(199))),
             ],
         );
-        let (result, out) = run(&scratch.0, &[]);
-        assert_eq!(result.unwrap(), 1);
+        let (outcome, out) = run(&scratch.0, &[]);
+        assert_eq!(outcome.unwrap(), 1);
         assert!(
             out.starts_with("src/pkg/__init__.py:1 group pkg 300 lines (limit 300)\n"),
             "{out}"
@@ -439,8 +437,8 @@ mod tests {
             "[size]\npackage_root = \"app/lib\"\n",
         );
         commit(&scratch.0);
-        let (result, out) = run(&scratch.0, &[]);
-        assert_eq!(result.unwrap(), 1);
+        let (outcome, out) = run(&scratch.0, &[]);
+        assert_eq!(outcome.unwrap(), 1);
         assert!(
             out.starts_with("app/lib/ui/index.ts:1 group ui 300 lines (limit 300)\n"),
             "{out}"
@@ -460,8 +458,8 @@ mod tests {
                 ("src/e/e.go", lines(350)),
             ],
         );
-        let (result, out) = run(&scratch.0, &[]);
-        assert_eq!(result.unwrap(), 4);
+        let (outcome, out) = run(&scratch.0, &[]);
+        assert_eq!(outcome.unwrap(), 4);
         let heads: Vec<&str> = out.lines().filter(|line| !line.starts_with("  ")).collect();
         assert_eq!(
             heads,
@@ -482,8 +480,8 @@ mod tests {
             "waiver",
             &[("src/kept/mod.rs", waived), ("src/late/mod.rs", expired)],
         );
-        let (result, out) = run(&scratch.0, &[]);
-        assert_eq!(result.unwrap(), 1);
+        let (outcome, out) = run(&scratch.0, &[]);
+        assert_eq!(outcome.unwrap(), 1);
         assert!(
             out.starts_with("src/late/mod.rs:1 waiver expired 2020-01-01\n"),
             "{out}"
@@ -494,18 +492,35 @@ mod tests {
     }
 
     #[test]
+    fn closed_output_keeps_the_findings_count_not_a_failure() {
+        let scratch = repository("closed", &[("src/big/mod.rs", lines(400))]);
+        let size = greenspotter::config::load(&scratch.0)
+            .unwrap()
+            .size()
+            .unwrap()
+            .unwrap();
+        let outcome = check(
+            &size,
+            &scratch.0,
+            1_800_000_000,
+            &mut crate::size::ClosedPipe,
+        );
+        assert_eq!(outcome.unwrap(), 1);
+    }
+
+    #[test]
     fn groups_are_not_reported_under_staged() {
         let scratch = repository("staged", &[("src/big/mod.rs", lines(400))]);
-        let (result, out) = run(&scratch.0, &["--staged"]);
-        assert_eq!(result.unwrap(), 0);
+        let (outcome, out) = run(&scratch.0, &["--staged"]);
+        assert_eq!(outcome.unwrap(), 0);
         assert_eq!(out, "");
     }
 
     #[test]
     fn a_missing_package_root_is_silent() {
         let scratch = repository("none", &[("lib/big/mod.rs", lines(400))]);
-        let (result, out) = run(&scratch.0, &[]);
-        assert_eq!(result.unwrap(), 0);
+        let (outcome, out) = run(&scratch.0, &[]);
+        assert_eq!(outcome.unwrap(), 0);
         assert_eq!(out, "");
     }
 }

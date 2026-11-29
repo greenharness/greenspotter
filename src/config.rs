@@ -92,6 +92,11 @@ pub struct SizeConfig {
     pub package_root: Option<String>,
 }
 
+/// The largest line count a `[size]` threshold may take.
+const MAX_SIZE_THRESHOLD: usize = 10_000_000;
+/// The largest growth window: a hundred years.
+const MAX_GROWTH_DAYS: usize = 36_500;
+
 const SIZE_KEYS: [&str; 6] = [
     "ceiling",
     "growth_lines",
@@ -118,10 +123,10 @@ fn parse_size(text: &str) -> Result<Option<SizeConfig>, String> {
     let table: &dyn TableLike = section
         .as_table_like()
         .ok_or_else(|| fail(section.span(), "`size` must be a table".to_string()))?;
-    for (key, item) in table.iter() {
+    for (key, setting) in table.iter() {
         if !SIZE_KEYS.contains(&key) {
             return Err(fail(
-                item.span(),
+                setting.span(),
                 format!(
                     "unknown key `{key}` in `size` (known: {})",
                     SIZE_KEYS.join(", ")
@@ -129,32 +134,40 @@ fn parse_size(text: &str) -> Result<Option<SizeConfig>, String> {
             ));
         }
     }
-    let count = |key: &str, default: usize| -> Result<usize, String> {
-        let Some(item) = table.get(key) else {
+    let count = |key: &str, default: usize, largest: usize| -> Result<usize, String> {
+        let Some(setting) = table.get(key) else {
             return Ok(default);
         };
-        item.as_integer()
+        setting
+            .as_integer()
             .and_then(|number| usize::try_from(number).ok())
-            .filter(|number| *number > 0)
-            .ok_or_else(|| fail(item.span(), format!("`{key}` must be a positive integer")))
+            .filter(|number| (1..=largest).contains(number))
+            .ok_or_else(|| {
+                fail(
+                    setting.span(),
+                    format!("`{key}` must be a positive integer of at most {largest}"),
+                )
+            })
     };
     let package_root = match table.get("package_root") {
         None => None,
-        Some(item) => Some(package_root_of(item).map_err(|message| fail(item.span(), message))?),
+        Some(setting) => {
+            Some(package_root_of(setting).map_err(|message| fail(setting.span(), message))?)
+        }
     };
     Ok(Some(SizeConfig {
-        ceiling: count("ceiling", 1000)?,
-        growth_lines: count("growth_lines", 200)?,
-        growth_days: count("growth_days", 30)?,
-        function_lines: count("function_lines", 100)?,
-        group_lines: count("group_lines", 300)?,
+        ceiling: count("ceiling", 1000, MAX_SIZE_THRESHOLD)?,
+        growth_lines: count("growth_lines", 200, MAX_SIZE_THRESHOLD)?,
+        growth_days: count("growth_days", 30, MAX_GROWTH_DAYS)?,
+        function_lines: count("function_lines", 100, MAX_SIZE_THRESHOLD)?,
+        group_lines: count("group_lines", 300, MAX_SIZE_THRESHOLD)?,
         package_root,
     }))
 }
 
 /// A relative directory inside the repository, without a trailing slash.
-fn package_root_of(item: &Item) -> Result<String, String> {
-    let text = item
+fn package_root_of(setting: &Item) -> Result<String, String> {
+    let text = setting
         .as_str()
         .ok_or_else(|| "`package_root` must be a string".to_string())?;
     let trimmed = text.trim_end_matches('/');
@@ -215,6 +228,8 @@ mod tests {
     fn invalid_sections_are_errors_naming_the_line() {
         for text in [
             "[size]\nceiling = 0\n",
+            "[size]\nceiling = 10000001\n",
+            "[size]\ngrowth_days = 36501\n",
             "[size]\nceiling = \"big\"\n",
             "[size]\nunknown = 1\n",
             "[size]\npackage_root = \"../x\"\n",

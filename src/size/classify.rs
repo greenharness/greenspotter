@@ -195,7 +195,7 @@ pub(super) fn production_lines(language: Language, text: &str) -> usize {
     let lines: Vec<&str> = text.lines().collect();
     match language {
         Language::Rust => non_blank(&lines[..rust_cut(&lines)]),
-        _ => non_blank(&lines),
+        Language::Go | Language::TypeScript | Language::Python => non_blank(&lines),
     }
 }
 
