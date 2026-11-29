@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.22.0
+
 - `greenspotter size` (ADR-0089, programme code-size-signals): four size signals, warn only, silent in a repository with no `[size]` section in `greenspotter.toml` (`ceiling`, `growth_lines`, `growth_days`, `function_lines`, `group_lines`, `package_root`). Growth: a staged file over the ceiling (1000 non-blank production lines) that grew 200 lines in 30 days. Function length: a function over 100 non-blank lines, measured by ast-grep on the staged blobs. A count ratchet: the number of production files over the ceiling may not rise against the merge-base (`size --tree`). Package groups: each top-level group of 300 or more production lines under `package_root`. A `holds-until: YYYY-MM-DD — <reason>` comment above the mark waives it; an expired waiver is a finding of its own. `size count --tree` prints the counts; `size summary` prints `greenspotter.size-summary/1` (at most 4 lines of 80 columns, documented in `docs/formats.md`). `greengate.pack` gains a pre-commit and a pre-push `size` row, both `warn`. Missing history (a shallow clone, no base ref) skips only the signals that need it, with one line on stderr; a missing ast-grep skips only function length.
 
 ## v0.21.0
