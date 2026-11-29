@@ -18,10 +18,10 @@ pub(super) struct Census {
     pub(super) over_ceiling: Vec<(String, usize)>,
 }
 
-struct Candidate {
-    path: String,
-    language: Language,
-    object: String,
+pub(super) struct Candidate {
+    pub(super) path: String,
+    pub(super) language: Language,
+    pub(super) object: String,
 }
 
 fn git_failure(cause: process::Failure) -> Failure {
@@ -61,7 +61,7 @@ pub(super) fn census(root: &Path, revision: &str, ceiling: usize) -> Result<Cens
 
 /// The regular files of a `ls-tree -r -l -z` listing that are source of a
 /// counted language and are not excluded by their path.
-fn candidates_of(listing: &[u8]) -> Vec<Candidate> {
+pub(super) fn candidates_of(listing: &[u8]) -> Vec<Candidate> {
     let mut found = Vec::new();
     for record in listing.split(|byte| *byte == 0) {
         let Some(tab) = record.iter().position(|byte| *byte == b'\t') else {
@@ -98,7 +98,7 @@ fn candidates_of(listing: &[u8]) -> Vec<Candidate> {
 }
 
 /// The bytes of each candidate's blob, in candidate order.
-fn read_blobs(root: &Path, candidates: &[Candidate]) -> Result<Vec<Vec<u8>>, Failure> {
+pub(super) fn read_blobs(root: &Path, candidates: &[Candidate]) -> Result<Vec<Vec<u8>>, Failure> {
     if candidates.is_empty() {
         return Ok(Vec::new());
     }
@@ -142,4 +142,47 @@ fn read_blobs(root: &Path, candidates: &[Candidate]) -> Result<Vec<Vec<u8>>, Fai
         cursor = stop + 1;
     }
     Ok(contents)
+}
+
+/// A production file with its exact bytes.
+pub(super) struct Source {
+    pub(super) path: String,
+    pub(super) language: Language,
+    pub(super) bytes: Vec<u8>,
+}
+
+/// The production files of one revision, with their bytes, read unfiltered.
+pub(super) fn production_sources(root: &Path, revision: &str) -> Result<Vec<Source>, Failure> {
+    let listing = process::run_bytes(
+        "git",
+        &["ls-tree", "-r", "-l", "-z", revision],
+        root,
+        process::DEADLINE,
+    )
+    .map_err(git_failure)?;
+    let candidates = candidates_of(&listing);
+    sources_of(root, candidates)
+}
+
+/// Reads the candidates' blobs and keeps those the classifier calls
+/// production once their first lines are known.
+pub(super) fn sources_of(root: &Path, candidates: Vec<Candidate>) -> Result<Vec<Source>, Failure> {
+    let contents = read_blobs(root, &candidates)?;
+    let mut sources = Vec::new();
+    for (candidate, bytes) in candidates.into_iter().zip(contents) {
+        let production = {
+            let text = String::from_utf8_lossy(&bytes);
+            let head: Vec<&str> = text.lines().take(10).collect();
+            classify::classify(&candidate.path, candidate.language, &head) == Kind::Production
+        };
+        if !production {
+            continue;
+        }
+        sources.push(Source {
+            path: candidate.path,
+            language: candidate.language,
+            bytes,
+        });
+    }
+    Ok(sources)
 }

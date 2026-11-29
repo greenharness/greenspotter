@@ -5,6 +5,7 @@
 //! summary follow.
 
 mod classify;
+mod functions;
 mod growth;
 mod tree;
 
@@ -31,9 +32,14 @@ Checks the size signals of the `[size]` section of greenspotter.toml
           `growth_lines` or more since the last commit `growth_days` ago
           (index content, not the working tree). A path absent then counts
           as 0. A `holds-until: YYYY-MM-DD — <reason>` comment in the file's
-          leading comment lines waives it until that date
+          leading comment lines waives it until that date. It also finds
+          each staged function longer than `function_lines` non-blank lines
+          (ast-grep); a `holds-until:` comment on the first line above it
+          that is not an attribute, decorator or doc comment waives it
   count   prints the production files and the files over the ceiling at HEAD
-          and, when there is a merge-base, there
+          and, when there is a merge-base, there, then the functions over
+          `function_lines` at HEAD (omitted, with one line on stderr, when
+          ast-grep is not installed)
 
 flags:
   --staged      the staged signals
@@ -47,7 +53,8 @@ exit status:
   1  the ratchet found the count risen, or growth found a file
   2  usage error
   3  could not run (greenspotter.toml unreadable or its `[size]` invalid,
-     git failing, the -C directory cannot be entered)
+     git failing, the -C directory cannot be entered, an unmerged staged
+     file, ast-grep of the wrong version or timing out)
 
 A shallow clone, or a repository with no merge-base, no base ref or no commit
 old enough, skips the ratchet or growth with one line on stderr naming the cause and the fix; it is not an
@@ -145,6 +152,24 @@ fn execute(
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> Result<usize, Failure> {
+    execute_with(
+        options,
+        root,
+        &crate::check::ast_grep_program(),
+        now_unix,
+        out,
+        err,
+    )
+}
+
+fn execute_with(
+    options: &Options,
+    root: &Path,
+    ast_grep: &str,
+    now_unix: u64,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> Result<usize, Failure> {
     let size = config::load(root)
         .and_then(|loaded| loaded.size())
         .map_err(|cause| Failure::CouldNotRun(cause.to_string()))?;
@@ -152,11 +177,13 @@ fn execute(
         return Ok(0);
     };
     if options.staged {
-        return growth::check(&size, root, now_unix, out, err);
+        let growing = growth::check(&size, root, now_unix, out, err)?;
+        let long = functions::check_staged(&size, root, ast_grep, now_unix, out, err)?;
+        return Ok(growing + long);
     }
     match options.subcommand {
         Subcommand::Check => ratchet(&size, root, out, err),
-        Subcommand::Count => count(&size, root, out, err),
+        Subcommand::Count => count(&size, root, ast_grep, out, err),
     }
 }
 
@@ -261,6 +288,7 @@ fn skipped(skip: &Skip, err: &mut impl Write) -> Result<usize, Failure> {
 fn count(
     size: &SizeConfig,
     root: &Path,
+    ast_grep: &str,
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> Result<usize, Failure> {
@@ -287,6 +315,9 @@ fn count(
         Err(skip) => {
             skipped(&skip, err)?;
         }
+    }
+    if let Some(over) = functions::count_tree(size, root, ast_grep, "HEAD", err)? {
+        text.push_str(&format!("functions over {}: {over}\n", size.function_lines));
     }
     write_all(out, &text)?;
     Ok(0)

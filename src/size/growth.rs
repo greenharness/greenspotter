@@ -20,7 +20,7 @@ const DATE_LENGTH: usize = "YYYY-MM-DD".len();
 
 /// A calendar date; the derived order is chronological.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Date {
+pub(super) struct Date {
     year: i64,
     month: u32,
     day: u32,
@@ -28,7 +28,7 @@ struct Date {
 
 impl Date {
     /// The UTC date of a Unix time, by the civil-from-days algorithm.
-    fn from_unix(seconds: u64) -> Date {
+    pub(super) fn from_unix(seconds: u64) -> Date {
         let days = (seconds / SECONDS_PER_DAY) as i64 + 719_468;
         let era = days.div_euclid(146_097);
         let day_of_era = days.rem_euclid(146_097);
@@ -64,14 +64,14 @@ impl Date {
         ((1..=12).contains(&month) && (1..=31).contains(&day)).then_some(Date { year, month, day })
     }
 
-    fn display(&self) -> String {
+    pub(super) fn display(&self) -> String {
         format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
     }
 }
 
 /// A `holds-until: <date>` comment with its line (1-based).
 #[derive(Debug, PartialEq, Eq)]
-struct Waiver {
+pub(super) struct Waiver {
     date: Date,
     has_reason: bool,
     line: usize,
@@ -79,7 +79,7 @@ struct Waiver {
 
 /// The dated waiver in a comment line; `holds-until:` followed by anything
 /// but a date (an id such as `f129`) is not one.
-fn parse_waiver(line: &str, line_number: usize) -> Option<Waiver> {
+pub(super) fn parse_waiver(line: &str, line_number: usize) -> Option<Waiver> {
     let at = line.find(WAIVER_MARKER)?;
     let rest = line[at + WAIVER_MARKER.len()..].trim_start();
     let date = Date::parse(rest.get(..DATE_LENGTH)?)?;
@@ -121,14 +121,14 @@ fn file_waivers(text: &str, style: CommentStyle) -> Vec<Waiver> {
 
 /// What the waivers of a file make of its growth finding.
 #[derive(Debug, PartialEq, Eq)]
-enum Standing {
+pub(super) enum Standing {
     Waived,
     Expired(Date, usize),
     NoReason(usize),
     Unwaived,
 }
 
-fn standing(waivers: &[Waiver], today: Date) -> Standing {
+pub(super) fn standing(waivers: &[Waiver], today: Date) -> Standing {
     if waivers
         .iter()
         .any(|waiver| waiver.has_reason && waiver.date >= today)
@@ -282,7 +282,7 @@ fn staged_over_ceiling(root: &Path, ceiling: usize) -> Result<Vec<Staged>, Failu
     Ok(found)
 }
 
-fn hint(path: &str, line: usize) -> String {
+pub(super) fn hint(path: &str, line: usize) -> String {
     let comment = match comment_style(path) {
         CommentStyle::Hash => "#",
         CommentStyle::Slashes => "//",

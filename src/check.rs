@@ -30,7 +30,7 @@ const WAIVER_RULE_STATEMENT: &str =
 const WAIVER_MARKER: &str = "greenspotter: allow";
 pub(crate) const SOURCE_EXTENSIONS: [&str; 7] = ["rs", "ts", "mts", "cts", "tsx", "go", "py"];
 /// Files handed to one ast-grep run, so argv stays short.
-const FILES_PER_RUN: usize = 200;
+pub(crate) const FILES_PER_RUN: usize = 200;
 
 macro_rules! embedded {
     ($rule:literal, $language:literal) => {
