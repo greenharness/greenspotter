@@ -179,9 +179,9 @@ fn measure(size: &SizeConfig, root: &Path) -> Result<Vec<Group>, Failure> {
     let prefix = root_prefix(size);
     let candidates = tree::listed(&listing, |path, language| {
         path.strip_prefix(prefix.as_str()).is_some_and(|relative| {
-            !is_test(language, relative)
-                && !(language == Language::Rust
-                    && RUST_SKIPPED_GROUPS.contains(&group_of(language, relative).as_str()))
+            let skipped_rust_group = language == Language::Rust
+                && RUST_SKIPPED_GROUPS.contains(&group_of(language, relative).as_str());
+            !is_test(language, relative) && !skipped_rust_group
         })
     })
     .candidates;
