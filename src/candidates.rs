@@ -127,7 +127,9 @@ the match's 1-based column: the same edit has the same id on any machine.
 Paths always use `/`.
 
 flags:
-  --base <ref>  the ref the change is measured from (also --base=<ref>);
+  --base <ref>  the ref the change is measured from (also --base=<ref>); a
+                tree id is its own base, and the empty tree measures a first
+                push, where every line of the head is added;
                 `default` means the first of origin/HEAD, origin/main, main
                 that exists; `default` is a keyword, so a ref literally
                 named `default` is given as `refs/heads/default`
@@ -274,10 +276,24 @@ pub(crate) fn run(args: &[String]) -> Result<(), Failure> {
         None => None,
     };
     let head_ref = head_commit.as_deref().unwrap_or("HEAD");
-    let merge_base = git(&root, &["merge-base", head_ref, &options.base])?
-        .trim()
-        .to_string();
-    let range = format!("{merge_base}...{head_ref}");
+    // A tree is its own base: the empty tree measures a first push, where
+    // every line of the head is added. A commit still goes through the
+    // merge-base, and `...` is a commit-only form, so a tree takes `..`.
+    let base_is_tree =
+        git(&root, &["cat-file", "-t", &options.base]).is_ok_and(|kind| kind.trim() == "tree");
+    let (merge_base, range) = if base_is_tree {
+        let tree = git(&root, &["rev-parse", "--verify", &options.base])?
+            .trim()
+            .to_string();
+        let range = format!("{tree}..{head_ref}");
+        (tree, range)
+    } else {
+        let merge_base = git(&root, &["merge-base", head_ref, &options.base])?
+            .trim()
+            .to_string();
+        let range = format!("{merge_base}...{head_ref}");
+        (merge_base, range)
+    };
     let changed = git(
         &root,
         &[

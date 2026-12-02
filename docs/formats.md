@@ -37,7 +37,8 @@ put the candidates in a reviewer's brief. One JSON object on stdout:
 
 - `format`: the version token.
 - `base`: the merge-base of `head` and the `--base` ref, the commit the change
-  is measured from. `head`: the commit the diff was read at: the `--head` commit when given,
+  is measured from; a `--base` that names a tree is its own base, so `base` is
+  that tree's id (the empty tree for a first push). `head`: the commit the diff was read at: the `--head` commit when given,
   else HEAD.
 - `candidates`: the matches on lines the diff adds, at most `--max`.
   - `id`: lowercase hex sha256 of the rule id, a NUL byte, the repository-

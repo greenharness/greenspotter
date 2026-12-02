@@ -196,6 +196,37 @@ fn the_json_document_is_versioned_with_base_head_and_an_overflow_object() {
     assert_eq!(document["overflow"], serde_json::json!({}));
 }
 
+/// A first push has no commit to measure from: the empty tree is the base,
+/// and every line of the head is one the diff adds.
+#[test]
+fn a_tree_is_its_own_base_and_the_empty_tree_adds_every_line() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repository = Repository::with_change("empty-tree", BEFORE, AFTER);
+    let empty = repository.output(&["hash-object", "-t", "tree", "/dev/null"]);
+    let document = repository.document(&["--base", &empty, "--json"]);
+    assert_eq!(document["base"], empty.as_str());
+    assert_eq!(document["head"].as_str().map(str::len), Some(40));
+    // What the change on top of `base` adds is added against nothing too, and
+    // the first commit's own lines come with it.
+    let since_base = repository.json(&["--base", "base", "--json"]);
+    let since_nothing = repository.json(&["--base", &empty, "--json"]);
+    for item in &since_base {
+        assert!(since_nothing.contains(item), "{item}");
+    }
+    assert!(!since_nothing.is_empty());
+    // The commit base reads as before.
+    let commit = repository.document(&["--base", "base", "--json"]);
+    assert_eq!(commit["base"].as_str().map(str::len), Some(40));
+    assert_ne!(commit["base"], document["base"]);
+    // A blob is neither a commit nor a tree: still could not run.
+    let blob = repository.output(&["rev-parse", "HEAD:Cargo.toml"]);
+    let out = repository.candidates(&["--base", &blob, "--json"]);
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out.stderr));
+    assert!(out.stdout.is_empty());
+}
+
 /// The candidates `errors.never-swallowed` marks in a changed file, by pattern id.
 fn swallow_patterns(name: &str, file: &str, body: &str) -> Vec<String> {
     let repository = Repository::with_change(
