@@ -21,6 +21,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-11-22, boundary: f02 closed by the `fix/names-remaining-binders` PR: every binding position #63 left unmarked is now marked in Python, Go and Rust, with a valid and an invalid fixture each; it ships in the next greenspotter release (Unreleased in the CHANGELOG). No ticket is open in this programme.
 
+2026-12-11: filed f06 (the `greenspotter-size-tree` warn gate failed on 22 of 34 lands that week), from greengate follow-ups f35's "Seen in passing".
+
 ## Not yet specified
 
 ## Out of scope
