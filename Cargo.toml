@@ -24,7 +24,8 @@ path = "src/main.rs"
 # greentopo's `--json` output. Owning a JSON parser costs more than owning
 # serde_json; used as `Value`, without serde derive (no syn/quote tree).
 # Pulls serde_core, itoa, memchr, zmij; no build script downloads anything.
-serde_json = "1"
+# Floor 1.0.157: the first release past RUSTSEC-2026-0649, -0650 and -0659.
+serde_json = "1.0.157"
 # The rules map, `map/rules.toml`: TOML is a specified format. Only the
 # `parse` and `serde` (Table/Value) features; no writer, no `display`.
 # Pulls serde_core, serde_spanned, toml_datetime, toml_parser, winnow.
