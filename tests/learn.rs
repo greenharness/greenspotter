@@ -148,6 +148,47 @@ fn five_different_clauses_make_no_proposal() {
     assert_eq!(stdout(&learn(&[], &[&file])), "r/p: violation 0, fine 5\n");
 }
 
+/// The f04 case: one clause quoted with and without a period, a closing
+/// quote and a note, across two files, is one group of their summed count,
+/// shown as its most frequent spelling.
+#[test]
+fn spellings_of_one_clause_fold_into_one_group_shown_as_the_most_frequent() {
+    let bare = "\"short names only in a tiny scope\"";
+    let period_inside = "\"short names only in a tiny scope.\"";
+    let period_after = "\"short names only in a tiny scope\".";
+    let noted = "\"short names only in a tiny scope\" (`t *testing.T`)";
+    let first: Vec<&str> = [[bare; 3].as_slice(), &[period_inside; 2]].concat();
+    let second_clauses: Vec<&str> = [[period_after; 2].as_slice(), &[noted, "other"]].concat();
+    let first_file = fines_with_clauses("fold1.jsonl", &first);
+    let second_lines: Vec<String> = second_clauses
+        .iter()
+        .enumerate()
+        .map(|(index, clause)| {
+            let id = candidate(100 + index);
+            let mut row = Row::new("rv2", "fine");
+            row.candidate = &id;
+            row.clause = clause;
+            row.line()
+        })
+        .collect();
+    let second_file = fixture("fold2.jsonl", &second_lines);
+    let out = stdout(&learn(&[], &[&first_file, &second_file]));
+    let fine_lines: Vec<&str> = out.lines().filter(|line| line.contains("fine x")).collect();
+    assert_eq!(fine_lines, [format!("  fine x8: {bare}")], "{out}");
+    assert_eq!(out.matches("proposal:").count(), 1, "{out}");
+    assert_eq!(out.matches("  ruled: ").count(), 8, "{out}");
+    assert!(out.starts_with("r/p: violation 0, fine 9\n"), "{out}");
+}
+
+#[test]
+fn four_and_one_spellings_below_the_threshold_alone_reach_it_together() {
+    let file = fines_with_clauses(
+        "fold5.jsonl",
+        &["same.", "same.", "same", "same", "\"same\""],
+    );
+    assert!(stdout(&learn(&[], &[&file])).contains("  fine x5: same\n"));
+}
+
 fn rulings_of_a_rule(name: &str, fine: usize, total: usize) -> PathBuf {
     let lines: Vec<String> = (0..total)
         .map(|n| {

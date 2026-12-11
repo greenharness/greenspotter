@@ -20,7 +20,11 @@ whose `at` is earlier than that UTC date.
 
 output, on stdout:
   <pattern_id>: violation <n>, fine <n>
-    fine x<count>: <clause>            a clause recurring at least 5 times
+    fine x<count>: <clause>            a clause recurring at least 5 times;
+                                       spellings that differ only in a
+                                       closing quote, trailing punctuation
+                                       or a trailing note are counted
+                                       together, shown as the most frequent
   proposal: narrow <pattern_id> or clarify <rule> body
                                        a clause recurring at least 5 times
     ruled: tree <tree> candidate <id>  each ruling behind that clause: the
@@ -173,14 +177,141 @@ fn latest_rulings(texts: &[String], since: Option<&str>) -> Vec<Ruling> {
     by_key.into_values().collect()
 }
 
+/// The (tree, candidate) of the rulings behind one spelling of a clause: the
+/// ruled lines a narrower pattern's fixture is drawn from.
+type Ruled = Vec<(String, String)>;
+
 #[derive(Default)]
 struct PatternTally {
     rule: String,
     violations: usize,
     fine: usize,
-    /// Each `fine` clause, with the (tree, candidate) of the rulings that
-    /// quoted it: the ruled lines a narrower pattern's fixture is drawn from.
-    fine_clauses: BTreeMap<String, Vec<(String, String)>>,
+    /// Each `fine` clause by its key (`clause_key`), then by the spelling
+    /// quoted, with the rulings that quoted that spelling.
+    fine_clauses: BTreeMap<String, BTreeMap<String, Ruled>>,
+}
+
+/// One clause group: the spelling to show and every ruling behind the group.
+struct ClauseGroup<'a> {
+    shown: &'a str,
+    ruled: Vec<&'a (String, String)>,
+}
+
+/// The key a `fine` clause is grouped by, so that one rule clause quoted with
+/// or without a trailing period, its closing quote or a reviewer's note
+/// counts once. A clause that opens with `"` keys as the quoted span, the
+/// rest being the reviewer's note; any other clause drops trailing
+/// parenthesised notes and punctuation. An empty key falls back to the
+/// trimmed clause.
+fn clause_key(clause: &str) -> String {
+    let trimmed = clause.trim();
+    let key = match quoted_span(trimmed) {
+        Some(span) => trim_trailing_punctuation(span),
+        None => strip_trailing_notes(trimmed),
+    };
+    if key.is_empty() {
+        trimmed.to_string()
+    } else {
+        key.to_string()
+    }
+}
+
+/// The text inside a leading `"…"` span, or `None` when the text does not
+/// open with `"` or the span never closes. Inside the span a `"` after a
+/// space or `(` and before a non-space opens an inner quote; any other `"`
+/// closes the innermost one.
+fn quoted_span(text: &str) -> Option<&str> {
+    let inner = text.strip_prefix('"')?;
+    let mut depth = 1usize;
+    let mut previous = '"';
+    let mut chars = inner.char_indices().peekable();
+    while let Some((offset, current)) = chars.next() {
+        if current == '"' {
+            let next = chars.peek().map(|(_, following)| *following);
+            let opens = (previous.is_whitespace() || previous == '(')
+                && next.is_some_and(|following| !following.is_whitespace());
+            if opens {
+                depth += 1;
+            } else {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&inner[..offset]);
+                }
+            }
+        }
+        previous = current;
+    }
+    None
+}
+
+fn trim_trailing_punctuation(text: &str) -> &str {
+    text.trim_end_matches(|found: char| found.is_whitespace() || ".,;:".contains(found))
+}
+
+/// Drops, until nothing changes, a balanced trailing `(…)` with text before
+/// it, then trailing punctuation and spaces.
+fn strip_trailing_notes(text: &str) -> &str {
+    let mut rest = trim_trailing_punctuation(text);
+    while let Some(before) = before_trailing_parenthesis(rest) {
+        rest = trim_trailing_punctuation(before);
+    }
+    rest
+}
+
+/// The text before a balanced `(…)` that ends `text`, when some remains.
+fn before_trailing_parenthesis(text: &str) -> Option<&str> {
+    if !text.ends_with(')') {
+        return None;
+    }
+    let mut depth = 0usize;
+    for (offset, current) in text.char_indices().rev() {
+        match current {
+            ')' => depth += 1,
+            '(' => {
+                depth -= 1;
+                if depth == 0 {
+                    let before = text[..offset].trim_end();
+                    return (!before.is_empty()).then_some(before);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Each clause group of a tally with at least `RECURRING_CLAUSE_COUNT`
+/// rulings, in key order.
+fn recurring_groups(
+    fine_clauses: &BTreeMap<String, BTreeMap<String, Ruled>>,
+) -> Vec<ClauseGroup<'_>> {
+    fine_clauses
+        .values()
+        .filter_map(|spellings| {
+            let mut ruled: Vec<_> = spellings.values().flatten().collect();
+            if ruled.len() < RECURRING_CLAUSE_COUNT {
+                return None;
+            }
+            ruled.sort();
+            Some(ClauseGroup {
+                shown: most_frequent_spelling(spellings),
+                ruled,
+            })
+        })
+        .collect()
+}
+
+/// The spelling quoted most often; a tie goes to the one that sorts first.
+fn most_frequent_spelling(spellings: &BTreeMap<String, Ruled>) -> &str {
+    let mut shown = "";
+    let mut shown_count = 0;
+    for (spelling, ruled) in spellings {
+        if ruled.len() > shown_count {
+            shown = spelling;
+            shown_count = ruled.len();
+        }
+    }
+    shown
 }
 
 fn report(rulings: &[Ruling]) -> String {
@@ -196,6 +327,8 @@ fn report(rulings: &[Ruling]) -> String {
             rule_tally.1 += 1;
             tally
                 .fine_clauses
+                .entry(clause_key(&ruling.clause))
+                .or_default()
                 .entry(ruling.clause.clone())
                 .or_default()
                 .push((ruling.tree.clone(), ruling.candidate.clone()));
@@ -209,20 +342,19 @@ fn report(rulings: &[Ruling]) -> String {
             "{pattern_id}: violation {}, fine {}",
             tally.violations, tally.fine
         ));
-        let recurring: Vec<_> = tally
-            .fine_clauses
-            .iter()
-            .filter(|(_, ruled)| ruled.len() >= RECURRING_CLAUSE_COUNT)
-            .collect();
-        for (clause, ruled) in &recurring {
-            lines.push(format!("  fine x{}: {clause}", ruled.len()));
+        let recurring = recurring_groups(&tally.fine_clauses);
+        for group in &recurring {
+            lines.push(format!("  fine x{}: {}", group.ruled.len(), group.shown));
         }
         if !recurring.is_empty() {
             lines.push(format!(
                 "proposal: narrow {pattern_id} or clarify {} body",
                 tally.rule
             ));
-            for (tree, candidate) in recurring.iter().flat_map(|(_, ruled)| ruled.iter()) {
+            for (tree, candidate) in recurring
+                .iter()
+                .flat_map(|group| group.ruled.iter().copied())
+            {
                 lines.push(format!("  ruled: tree {tree} candidate {candidate}"));
             }
         }
@@ -240,4 +372,94 @@ fn report(rulings: &[Ruling]) -> String {
         text.push('\n');
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHORT_NAME: &str =
+        "A very short name such as `i` is acceptable only in a tiny, conventional scope";
+
+    #[test]
+    fn a_quoted_clause_and_its_punctuated_and_noted_spellings_share_one_key() {
+        for spelling in [
+            format!("\"{SHORT_NAME}\""),
+            format!("\"{SHORT_NAME}.\""),
+            format!("\"{SHORT_NAME}\"."),
+            format!("\"{SHORT_NAME}\" (`t *testing.T`)"),
+            format!("\"{SHORT_NAME}.\" (`t *testing.T`)"),
+            format!("\"{SHORT_NAME}\"; two-line file handle."),
+            format!("\"{SHORT_NAME}\" — `t *testing.T`"),
+            format!("  {SHORT_NAME}.  "),
+        ] {
+            assert_eq!(clause_key(&spelling), SHORT_NAME, "{spelling}");
+        }
+    }
+
+    #[test]
+    fn different_clauses_keep_different_keys() {
+        assert_ne!(
+            clause_key("\"acceptable only in a tiny, conventional scope\""),
+            clause_key(&format!("\"{SHORT_NAME}\""))
+        );
+        assert_ne!(clause_key("a ... b"), clause_key("a … b"));
+    }
+
+    #[test]
+    fn a_parenthesis_inside_the_quotes_is_rule_text() {
+        let clause = "\"a closure over a collection (`xs.iter().map(|p| ...)`) is this exception\"";
+        assert_eq!(
+            clause_key(clause),
+            "a closure over a collection (`xs.iter().map(|p| ...)`) is this exception"
+        );
+    }
+
+    #[test]
+    fn an_inner_quote_does_not_close_the_span() {
+        assert_eq!(clause_key("\"a \"b\" c\" (note)"), "a \"b\" c");
+        assert_eq!(
+            clause_key("\"prompts, \"done\" messages, log lines — go to stderr\" (at :297)"),
+            "prompts, \"done\" messages, log lines — go to stderr"
+        );
+    }
+
+    #[test]
+    fn an_unclosed_quote_falls_back_to_trailing_notes() {
+        assert_eq!(clause_key("\"never closed (note)."), "\"never closed");
+    }
+
+    #[test]
+    fn nested_notes_drop_whole_and_an_unbalanced_one_stays() {
+        assert_eq!(clause_key("a (b (c))"), "a");
+        assert_eq!(clause_key("a (b"), "a (b");
+        assert_eq!(clause_key("a (b) (c)."), "a");
+    }
+
+    #[test]
+    fn a_multibyte_note_is_dropped_without_a_byte_slice_panic() {
+        assert_eq!(clause_key("\"é…\" — «note» (ü)"), "é…");
+        assert_eq!(clause_key("ü… (é)"), "ü…");
+    }
+
+    #[test]
+    fn an_empty_key_falls_back_to_the_trimmed_clause() {
+        assert_eq!(clause_key(" (only a note) "), "(only a note)");
+        assert_eq!(clause_key("\"\"."), "\"\".");
+        assert_eq!(clause_key("."), ".");
+        assert_eq!(clause_key(""), "");
+    }
+
+    #[test]
+    fn a_tie_shows_the_spelling_first_in_byte_order() {
+        let ruled = |count: usize| vec![(String::new(), String::new()); count];
+        let spellings: BTreeMap<String, Ruled> = [
+            ("b.".to_string(), ruled(2)),
+            ("a".to_string(), ruled(2)),
+            ("c".to_string(), ruled(1)),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(most_frequent_spelling(&spellings), "a");
+    }
 }
