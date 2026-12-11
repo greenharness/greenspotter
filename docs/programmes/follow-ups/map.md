@@ -23,6 +23,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-11: filed f06 (the `greenspotter-size-tree` warn gate failed on 22 of 34 lands that week), from greengate follow-ups f35's "Seen in passing".
 
+2026-12-11: f05 closed (greenspotter#84, decisions#585): rust-panic narrowed, three patterns kept broad. Filed f07 (rulings whose verdict and clause disagree skew `learn`'s counts), from f05's Resolution.
+
 ## Not yet specified
 
 ## Out of scope
