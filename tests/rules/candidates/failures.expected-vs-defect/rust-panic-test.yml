@@ -5,6 +5,7 @@ valid:
   - "#[cfg(all(test, unix))]\nmod tests { fn f() { let a = b.unwrap(); } }"
   - "#[cfg(all(unix, test))]\nmod tests { fn f() { let a = b.unwrap(); } }"
   - "#[cfg(all(test))]\nmod tests { fn f() { let a = b.unwrap(); } }"
+  - "#[cfg( all( test , unix ) )]\nmod tests { fn f() { let a = b.unwrap(); } }"
   - "#[cfg(all(target_os = \"linux\", test, not(windows)))]\nmod tests { fn f() { let a = b.unwrap(); } }"
   - "let a = b.unwrap_or(1);"
   - "fn f() -> Result<u8, E> { Ok(1) }"
@@ -20,4 +21,6 @@ invalid:
   - "#[cfg(all(any(test, feature = \"testing\"), unix))]\nmod fake { fn f() { let a = b.unwrap(); } }"
   - "#[cfg(all(unix, not(test)))]\nmod real { fn f() { let a = b.unwrap(); } }"
   - "#[cfg(all(unix, test_helper))]\nmod real { fn f() { let a = b.unwrap(); } }"
+  # Known limit: `test` after an argument nested two deep stays marked.
+  - "#[cfg(all(any(a, not(b)), test))]\nmod m { fn f() { let a = b.unwrap(); } }"
   - "#[cfg(all(unix, any(test, feature = \"testing\")))]\nmod fake { fn f() { let a = b.unwrap(); } }"
