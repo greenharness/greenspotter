@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `names.reveal-intent/rust-weak-name` no longer marks a single-letter parameter of a closure passed to a method call (`items.iter().map(|p| ..)`): the rule's Checked-by line excludes a closure over a named collection, and 496 fine rulings against 2 violations on that clause (2026-11-22 to 2026-12-11) showed the mark was noise.
+
 ## v0.22.1
 
 - `greenspotter candidates --base <tree>` takes a tree as its own base, so a first push to an empty origin (base = the empty tree) no longer fails with "object is a tree, not a commit" (#78).

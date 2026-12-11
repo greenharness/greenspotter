@@ -9,7 +9,11 @@ message: "a single-letter, placeholder or abbreviated name declared here (data, 
 # regex as the conventional loop index. A match guard reads names, it
 # declares none, and neither does a path, a tuple-struct name or a range bound
 # (Kind::A, P(x), 0..=N): those name an existing item. A name inside a
-# parameter's type (|buf: [u8; N]|) is a read too.
+# parameter's type (|buf: [u8; N]|) is a read too. A single-letter parameter of
+# a closure passed as an argument to a method call (items.iter().map(|p| ..))
+# is not marked: the rule's Checked-by line excludes a closure over a named
+# collection. A placeholder word there, a closure bound by let and a closure
+# passed to a free function stay marked.
 rule:
   all:
     - any:
@@ -24,6 +28,22 @@ rule:
           - inside: { kind: scoped_identifier, stopBy: neighbor }
           - inside: { kind: tuple_struct_pattern, field: type, stopBy: neighbor }
           - inside: { kind: range_pattern, stopBy: neighbor }
+    - not:
+        all:
+          - regex: '^[a-zA-Z]$'
+          - inside:
+              kind: closure_parameters
+              stopBy: end
+              inside:
+                kind: closure_expression
+                stopBy: neighbor
+                inside:
+                  kind: arguments
+                  stopBy: neighbor
+                  inside:
+                    kind: call_expression
+                    stopBy: neighbor
+                    has: { field: function, kind: field_expression, stopBy: neighbor }
     - any:
         - inside: { kind: let_declaration, field: pattern, stopBy: end }
         - inside: { kind: let_condition, field: pattern, stopBy: end }
