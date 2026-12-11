@@ -25,6 +25,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-11: f05 closed (greenspotter#84, decisions#585): rust-panic narrowed, three patterns kept broad. Filed f07 (rulings whose verdict and clause disagree skew `learn`'s counts), from f05's Resolution.
 
+2026-12-12: f04 closed (greenspotter#87): `learn` groups a clause by its quoted span or its text without trailing notes and punctuation. Filed f08 (a tie shows the byte-first spelling, which can be a long note), from f04's final answer.
+
 ## Not yet specified
 
 ## Out of scope
