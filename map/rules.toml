@@ -80,7 +80,7 @@ misses = "A skipped test or a weakened assertion; a config loosened in a file `s
 
 [rules."names.reveal-intent"]
 exact = "the ast-grep rules embedded in `greenspotter check` (rules/names.reveal-intent): an `I` prefix on a TS/TSX interface, a Rust `Trait` suffix, an `m_` prefix in Rust, TS, Go or Python"
-candidate = "ast-grep rules rules/candidates/names.reveal-intent (Rust, Go, TS/TSX, Python): a single letter other than i, j or k, or one of data, result, value, item, tmp, obj, cfg, ctx, mgr, svc, as a declared name: a let, var or const binding, a match-arm, if-let or while-let binding, a for or for-of variable, a parameter of a named function or of a closure. Rust exception: a single-letter parameter of a closure passed as an argument to a method call (`items.iter().map(|p| ..)`) is not marked; a placeholder word there, a closure bound by let and a closure passed to a free function are"
+candidate = "ast-grep rules rules/candidates/names.reveal-intent (Rust, Go, TS/TSX, Python): a single letter other than i, j or k, or one of data, result, value, item, tmp, obj, cfg, ctx, mgr, svc, as a declared name: a let, var or const binding, a match-arm, if-let or while-let binding, a for or for-of variable, a parameter of a named function or of a closure. A closure parameter over a named collection (`items.iter().map(|p| ..)`) is marked too: whether its scope is tiny enough is the reviewer's ruling"
 misses = "Names that are poor but spelled normally; a placeholder word inside a longer name; Python `self.m_x` assignments and TS `this.m_x` in a constructor are not caught by the `m_` rule; `IPv4Address`-style acronyms followed by a lower-case word are still flagged by the TS `I` prefix rule."
 
 [rules."reliability.every-wait-is-bounded"]
