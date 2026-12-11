@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f05-judge-learn-proposals
 repos: [greenspotter, decisions]
 adrs: [ADR-0044]
@@ -89,9 +89,9 @@ The decisions PR brings the line into agreement.
 
 ## Phases
 
-- [ ] Phase 1 — decisions PR: the `Checked by:` line of failures.expected-vs-defect names the test-code exclusion, and ADR-0044's Log gains one 2026-12-11 entry with the four rulings: `docs/principles/functional.md`, `docs/adr/0044-decided-code-rules-are-checked-by-fit.md`, `greentopo.pack`
-- [ ] Phase 2 (pack refresh only after the Phase 1 PR has merged; `greentopo add --check` must then report current) — greenspotter: the test-module exclusion takes `cfg(all(…, test, …))`, with fixtures for each form; the vendored pack refreshed: `rules/candidates/failures.expected-vs-defect/rust.yml`, `tests/rules/candidates/failures.expected-vs-defect/rust-panic-test.yml`, `CHANGELOG.md`, `.adr/packs/decisions.pack`
-- [ ] Phase 3 — the ticket's Resolution, `status = "closed"`, a `gist:` line: `docs/programmes/follow-ups/f05-judge-learn-proposals.md`
+- [x] Phase 1 — decisions PR: the `Checked by:` line of failures.expected-vs-defect names the test-code exclusion, and ADR-0044's Log gains one 2026-12-11 entry with the four rulings: `docs/principles/functional.md`, `docs/adr/0044-decided-code-rules-are-checked-by-fit.md`, `greentopo.pack`
+- [x] Phase 2 (pack refresh only after the Phase 1 PR has merged; `greentopo add --check` must then report current) — greenspotter: the test-module exclusion takes `cfg(all(…, test, …))`, with fixtures for each form; the vendored pack refreshed: `rules/candidates/failures.expected-vs-defect/rust.yml`, `tests/rules/candidates/failures.expected-vs-defect/rust-panic-test.yml`, `CHANGELOG.md`, `.adr/packs/decisions.pack`
+- [x] Phase 3 — the ticket's Resolution, `status = "closed"`, a `gist:` line: `docs/programmes/follow-ups/f05-judge-learn-proposals.md`
 
 Rollback: revert the greenspotter PR; the pattern only marks again what it marked before (severity hint), and nothing is written.
 
@@ -102,13 +102,21 @@ Rollback: revert the greenspotter PR; the pattern only marks again what it marke
 
 ## Verification
 
-- Phase 1: `greentopo` reads the edited line (`greentopo show` on the rule's record, or the rebuilt pack) → output of the Checked-by line contains the words "test" and "exclu"; ADR-0044 Log has a 2026-12-11 entry listing four rulings → _pending_
-- Phase 2: `ast-grep test --skip-snapshot-tests` with the new fixtures (valid `cfg(all(test))`, invalid `cfg(all(unix, test_helper))` among them) before the change → `Noisy` on the `all(test, …)` modules → _pending_; after → 71 rules passed → _pending_
-- Phase 2: `greenspotter candidates` on a scratch repository whose diff adds an `unwrap` under `#[cfg(all(test, unix))] mod tests` one under `#[cfg(any(test, feature = "x"))] mod m`, one under `#[cfg(all(any(test, feature = "testing"), unix))] mod m` and one under `#[cfg(not(test))] mod m` → the last three are candidates, the first is not → _pending_
-- Phase 2: `greenspotter candidates` on real greenbelay and relais trees before and after → rust-panic candidates drop for `all(test, …)` modules, unchanged for `any(test, …)` → _pending_
-- Phase 2: `make check` → pass → _pending_
+- Phase 1: `greentopo` reads the edited line (`greentopo show` on the rule's record, or the rebuilt pack) → the Checked-by line reads "outside test files and a Rust module compiled only under test" (the review's correction of an "exclu" wording that never landed); ADR-0044 Log has a 2026-12-11 entry listing four rulings → `greentopo rule failures.expected-vs-defect` prints that line; decisions#585 merged with the Log entry (the expected words corrected after review)
+- Phase 2: `ast-grep test --skip-snapshot-tests` with the new fixtures (valid `cfg(all(test))`, invalid `cfg(all(unix, test_helper))` among them) before the change → `Noisy` on the `all(test, …)` modules → 3 Noisy (`all(test, unix)`, `all(unix, test)`, `all(target_os…, test, not(windows))`); after → 71 rules passed → 71 passed, 22 rust-panic cases, the review's spacing and depth-2 cases included
+- Phase 2: `greenspotter candidates` on a scratch repository whose diff adds an `unwrap` under `#[cfg(all(test, unix))] mod tests`, one under `#[cfg(any(test, feature = "x"))] mod m`, one under `#[cfg(all(any(test, feature = "testing"), unix))] mod m` and one under `#[cfg(not(test))] mod m` → the last three are candidates, the first is not → new binary: lines 4, 6, 8; 0.22.1: lines 2, 4, 6, 8
+- Phase 2: `greenspotter candidates` on real greenbelay and relais trees before and after → rust-panic candidates drop for `all(test, …)` modules, unchanged for `any(test, …)` → whole tree from the empty tree at origin/main: greenbelay 263 → 22, relais 196 → 189, amont and greengate 284 → 16; every removed line is inside a `cfg(all(test, unix))` module, and relais's `all(any(test, feature = "testing"), unix)` modules stay marked
+- Phase 2: `make check` → pass → pass (exit 0, ast-grep 71 rules, every cargo test result ok)
 - Rollback: revert the Phase 2 PR; the rule only widens marking back (severity hint), and no data is written.
 
+## Implementation review
+
+- implementation-review (opus): approve-with-changes, then approve-with-changes on the Delta; all 3 findings were plan records (expected wording, pending rows, ticks), fixed here. 41k + 19k, 47 s + 21 s.
+- backend (sonnet): approve-with-changes, then approve; added the spacing and depth-2 fixtures. 34k + 13k.
+- platform (sonnet): approve; deliberate: a comma inside a cfg string literal could unmark a candidate, too rare to handle. 36k, 14 s.
+
 ## Outcome
+
+The four proposals are ruled: rust-panic narrowed for `cfg(all(test, …))` modules (this PR, decisions#585), and manifest-entry, rust-wildcard-arm and rust-mut-param kept broad, on record in ADR-0044's Log. Surprise: the narrowing removes most whole-tree rust-panic candidates in greenbelay and amont, all of them test code.
 
 <!-- panel: repos=greenspotter,decisions reviewers=backend,platform body-sha=d20258fc7223 -->
