@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- failures.expected-vs-defect's Rust pattern also skips a `mod` under `#[cfg(all(test, …))]` (with `test` as a direct argument of `all`), which compiles only under test like the `#[cfg(test)]` module it already skipped. `cfg(any(test, …))`, `cfg(not(test))` and `test` nested deeper stay candidates. On origin/main this drops greenbelay's rust-panic candidates over a whole tree from 263 to 22 and amont's from 284 to 16. The rule's Checked-by line names the exclusion (decisions#585, ADR-0044 Log 2026-12-11).
+
 ## v0.22.1
 
 - `greenspotter candidates --base <tree>` takes a tree as its own base, so a first push to an empty origin (base = the empty tree) no longer fails with "object is a tree, not a commit" (#78).
