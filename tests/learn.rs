@@ -176,7 +176,11 @@ fn spellings_of_one_clause_fold_into_one_group_shown_as_the_most_frequent() {
     let fine_lines: Vec<&str> = out.lines().filter(|line| line.contains("fine x")).collect();
     assert_eq!(fine_lines, [format!("  fine x8: {bare}")], "{out}");
     assert_eq!(out.matches("proposal:").count(), 1, "{out}");
-    assert_eq!(out.matches("  ruled: ").count(), 8, "{out}");
+    let ruled: String = (0..5)
+        .chain(100..103)
+        .map(|index| format!("  ruled: tree {ID} candidate {}\n", candidate(index)))
+        .collect();
+    assert!(out.ends_with(&ruled), "{out}");
     assert!(out.starts_with("r/p: violation 0, fine 9\n"), "{out}");
 }
 

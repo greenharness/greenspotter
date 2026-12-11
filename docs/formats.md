@@ -99,8 +99,8 @@ tool reads these records.
 - `ruling`: `"violation"` or `"fine"`.
 - `clause`: for `fine`, the rule-body clause quoted that makes the line fine;
   for `violation`, the finding text. `greenspotter learn` counts `fine`
-  clauses by their text with a closing quote, trailing punctuation and a
-  trailing reviewer's note left out: a clause that opens with `"` counts as
+  clauses by their text with surrounding quotes, trailing punctuation and
+  a trailing reviewer's note left out: a clause that opens with `"` counts as
   the quoted span, any other drops trailing `(…)` notes and `.,;:`.
 - `at`: an RFC 3339 UTC time in the profile `YYYY-MM-DDTHH:MM:SS[.fraction]Z`
   (uppercase `T` and `Z`, no numeric offset), as `2026-10-24T12:00:00Z`.

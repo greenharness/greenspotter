@@ -21,14 +21,16 @@ whose `at` is earlier than that UTC date.
 output, on stdout:
   <pattern_id>: violation <n>, fine <n>
     fine x<count>: <clause>            a clause recurring at least 5 times;
-                                       spellings that differ only in a
-                                       closing quote, trailing punctuation
-                                       or a trailing note are counted
-                                       together, shown as the most frequent
+                                       spellings that differ only in
+                                       surrounding quotes, a period inside
+                                       or after them, or a trailing note
+                                       are counted together, shown as the
+                                       most frequent
   proposal: narrow <pattern_id> or clarify <rule> body
                                        a clause recurring at least 5 times
-    ruled: tree <tree> candidate <id>  each ruling behind that clause: the
-                                       ruled lines to draw a fixture from
+    ruled: tree <tree> candidate <id>  each ruling behind that clause, in
+                                       (tree, candidate) order: the ruled
+                                       lines to draw a fixture from
   retire candidate: <rule> (<fine> of <total> rulings fine, <percent>%)
                                        a rule with at least 50 rulings of
                                        which more than 90% are `fine`
@@ -181,6 +183,9 @@ fn latest_rulings(texts: &[String], since: Option<&str>) -> Vec<Ruling> {
 /// ruled lines a narrower pattern's fixture is drawn from.
 type Ruled = Vec<(String, String)>;
 
+/// The spellings of one clause, each with the rulings that quoted it.
+type Spellings = BTreeMap<String, Ruled>;
+
 #[derive(Default)]
 struct PatternTally {
     rule: String,
@@ -188,7 +193,7 @@ struct PatternTally {
     fine: usize,
     /// Each `fine` clause by its key (`clause_key`), then by the spelling
     /// quoted, with the rulings that quoted that spelling.
-    fine_clauses: BTreeMap<String, BTreeMap<String, Ruled>>,
+    fine_clauses: BTreeMap<String, Spellings>,
 }
 
 /// One clause group: the spelling to show and every ruling behind the group.
@@ -282,9 +287,7 @@ fn before_trailing_parenthesis(text: &str) -> Option<&str> {
 
 /// Each clause group of a tally with at least `RECURRING_CLAUSE_COUNT`
 /// rulings, in key order.
-fn recurring_groups(
-    fine_clauses: &BTreeMap<String, BTreeMap<String, Ruled>>,
-) -> Vec<ClauseGroup<'_>> {
+fn recurring_groups(fine_clauses: &BTreeMap<String, Spellings>) -> Vec<ClauseGroup<'_>> {
     fine_clauses
         .values()
         .filter_map(|spellings| {
@@ -294,7 +297,7 @@ fn recurring_groups(
             }
             ruled.sort();
             Some(ClauseGroup {
-                shown: most_frequent_spelling(spellings),
+                shown: most_frequent_spelling(spellings)?,
                 ruled,
             })
         })
@@ -302,16 +305,14 @@ fn recurring_groups(
 }
 
 /// The spelling quoted most often; a tie goes to the one that sorts first.
-fn most_frequent_spelling(spellings: &BTreeMap<String, Ruled>) -> &str {
-    let mut shown = "";
-    let mut shown_count = 0;
-    for (spelling, ruled) in spellings {
-        if ruled.len() > shown_count {
-            shown = spelling;
-            shown_count = ruled.len();
-        }
-    }
-    shown
+/// `max_by_key` keeps the last maximum, so the reversed scan keeps the first.
+/// `None` only for a clause with no spelling, which no tally holds.
+fn most_frequent_spelling(spellings: &Spellings) -> Option<&str> {
+    spellings
+        .iter()
+        .rev()
+        .max_by_key(|(_, ruled)| ruled.len())
+        .map(|(spelling, _)| spelling.as_str())
 }
 
 fn report(rulings: &[Ruling]) -> String {
@@ -453,13 +454,14 @@ mod tests {
     #[test]
     fn a_tie_shows_the_spelling_first_in_byte_order() {
         let ruled = |count: usize| vec![(String::new(), String::new()); count];
-        let spellings: BTreeMap<String, Ruled> = [
+        let spellings: Spellings = [
             ("b.".to_string(), ruled(2)),
             ("a".to_string(), ruled(2)),
             ("c".to_string(), ruled(1)),
         ]
         .into_iter()
         .collect();
-        assert_eq!(most_frequent_spelling(&spellings), "a");
+        assert_eq!(most_frequent_spelling(&spellings), Some("a"));
+        assert_eq!(most_frequent_spelling(&Spellings::new()), None);
     }
 }
