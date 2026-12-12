@@ -77,7 +77,7 @@ none set aside nothing is added.
 
 ## Phases
 
-- [x] Phase 1 — `misread` in `src/learn.rs`, tests in `src/learn.rs` and `tests/learn.rs`, `USAGE`, the `clause` note in `docs/formats.md`, a fragment under `changes/`.
+- [x] Phase 1 — `misread` in `src/learn.rs`, tests in `src/learn.rs` and `tests/learn.rs`, `USAGE`, the `clause` note in `docs/formats.md`, `CHANGELOG.md` (no `changes/` directory here).
 
 ## Decision log
 
@@ -92,7 +92,7 @@ none set aside nothing is added.
 ## Verification
 
 - Phase 1 (manual smoke check, machine-dependent; the fixture tests are the gate): `greenspotter learn --since 2026-11-13 --from <each file in ~/.claude/greenbelay/rulings>`
-  before and after → violation total 118 → 89, and the stderr `set aside:` line says 29 and 19, the counts of latest-per-key records matching the openings (checked with an independent script on the same files); stdout carries no such line.
+  before and after → observed: 2312 rulings of format `greenspotter.ruling/1`, violation 68 → 47, stderr note says 21 and 0, matching an independent script count; stdout carries no such line (see Observed).
 - Phase 1: `cargo test` → a table of openings (`none`, `None.`, `no. fine`, `no, ...`, `no one`, `none of the callers`, `unruled.`, `unruledness`, `I did not read it`) is dropped or kept as stated; a missing clause is kept; a latest misread record hides an earlier valid one; a fixture where every record is set aside prints only the stderr note and exits 0; no record set aside leaves output byte-identical.
 
 ## Observed

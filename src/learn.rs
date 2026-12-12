@@ -41,8 +41,8 @@ flags:
   --since <date>     only records at or after this date (also --since=<date>)
   -h, --help         this text
 
-A ruling whose clause contradicts its verdict is set aside and counted
-nowhere: a `violation` whose clause opens `none` or `no. fine`, a `fine`
+A ruling whose clause contradicts its verdict is set aside and left out of every
+count: a `violation` whose clause opens `none` or `no. fine`, a `fine`
 whose clause opens `unruled` or `I did not read`. When any was set aside, one
 line on stderr says how many of each.
 
@@ -83,33 +83,39 @@ pub(crate) fn run(args: &[String]) -> Result<String, Failure> {
         texts.push(text);
     }
     let (rulings, set_aside) = split_misread(latest_rulings(&texts, options.since.as_deref()));
-    if set_aside.0 + set_aside.1 > 0 {
-        eprintln!(
-            "greenspotter learn: set aside {} violation and {} fine ruling(s) whose clause contradicts the verdict",
-            set_aside.0, set_aside.1
-        );
+    if let Some(note) = set_aside.note() {
+        eprintln!("{note}");
     }
     Ok(report(&rulings))
 }
 
-/// The rulings that count, and how many (violation, fine) were set aside
-/// because the clause contradicts the verdict.
-fn split_misread(rulings: Vec<Ruling>) -> (Vec<Ruling>, (usize, usize)) {
-    let mut set_aside = (0, 0);
-    let kept = rulings
-        .into_iter()
-        .filter(|ruling| {
-            let misread = ruling.is_misread();
-            if misread {
-                if ruling.fine {
-                    set_aside.1 += 1;
-                } else {
-                    set_aside.0 += 1;
-                }
-            }
-            !misread
+/// How many rulings were set aside because the clause contradicts the verdict.
+#[derive(Default)]
+struct SetAside {
+    violation: usize,
+    fine: usize,
+}
+
+impl SetAside {
+    fn note(&self) -> Option<String> {
+        (self.violation + self.fine > 0).then(|| {
+            format!(
+                "greenspotter learn: set aside {} violation and {} fine ruling(s) whose clause contradicts the verdict",
+                self.violation, self.fine
+            )
         })
-        .collect();
+    }
+}
+
+/// The rulings that count, and what was set aside.
+fn split_misread(rulings: Vec<Ruling>) -> (Vec<Ruling>, SetAside) {
+    let (aside, kept): (Vec<Ruling>, Vec<Ruling>) =
+        rulings.into_iter().partition(Ruling::is_misread);
+    let fine = aside.iter().filter(|ruling| ruling.fine).count();
+    let set_aside = SetAside {
+        violation: aside.len() - fine,
+        fine,
+    };
     (kept, set_aside)
 }
 
@@ -123,15 +129,11 @@ fn after_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
     }
 }
 
-/// A `violation` whose clause says there is none (`none.`, `no; fine: ...`),
-/// or a `fine` whose clause says no rule was read (`unruled`, `I did not
-/// read`), contradicts its own verdict.
-fn clause_contradicts_verdict(fine: bool, clause: &str) -> bool {
+/// A `violation` whose clause says there is none (`none.`, `no; fine: ...`).
+/// holds-until: the writers (greenbelay, greenpiste, amont-agent) keep these
+/// openings; a new phrasing means this list is revisited.
+fn violation_clause_says_fine(clause: &str) -> bool {
     let clause = clause.trim().to_lowercase();
-    if fine {
-        return after_word(&clause, "unruled").is_some()
-            || after_word(&clause, "i did not read").is_some();
-    }
     if let Some(rest) = after_word(&clause, "none") {
         return rest.is_empty() || rest.starts_with(['.', ';', ',', ':']);
     }
@@ -140,9 +142,19 @@ fn clause_contradicts_verdict(fine: bool, clause: &str) -> bool {
         .is_some_and(|rest| after_word(rest.trim_start(), "fine").is_some())
 }
 
+/// A `fine` whose clause says no rule was read (`unruled`, `I did not read`).
+fn fine_clause_says_unruled(clause: &str) -> bool {
+    let clause = clause.trim().to_lowercase();
+    after_word(&clause, "unruled").is_some() || after_word(&clause, "i did not read").is_some()
+}
+
 impl Ruling {
     fn is_misread(&self) -> bool {
-        clause_contradicts_verdict(self.fine, &self.clause)
+        if self.fine {
+            fine_clause_says_unruled(&self.clause)
+        } else {
+            violation_clause_says_fine(&self.clause)
+        }
     }
 }
 
@@ -445,31 +457,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn openings_that_contradict_the_verdict() {
-        for (fine, clause, misread) in [
-            (false, "none", true),
-            (false, "None. fine: \"x\"", true),
-            (false, "none; fine", true),
-            (false, "no. fine: x", true),
-            (false, "No; fine: x", true),
-            (false, "no, the retry loop never backs off", false),
-            (false, "No. Callers ignore the error", false),
-            (false, "no one checks the result", false),
-            (false, "none of the callers check it", false),
-            (false, "nonexistent handler", false),
-            (false, "", false),
-            (true, "unruled. The rule body could not be read", true),
-            (true, "Unruled", true),
-            (true, "I did not read the rule", true),
-            (true, "unruledness", false),
-            (true, "none. fine", false),
-            (true, "\"a clause\"", false),
+    fn violation_openings_that_say_fine() {
+        for (clause, misread) in [
+            ("none", true),
+            ("None. fine: \"x\"", true),
+            ("none; fine", true),
+            ("none, fine", true),
+            ("no. fine: x", true),
+            ("No; fine: x", true),
+            ("no: fine", true),
+            ("no, the retry loop never backs off", false),
+            ("No. Callers ignore the error", false),
+            ("no one checks the result", false),
+            ("none of the callers check it", false),
+            ("none-ish", false),
+            ("nonexistent handler", false),
+            ("", false),
         ] {
-            assert_eq!(
-                clause_contradicts_verdict(fine, clause),
-                misread,
-                "{clause}"
-            );
+            assert_eq!(violation_clause_says_fine(clause), misread, "{clause}");
+        }
+    }
+
+    #[test]
+    fn fine_openings_that_say_unruled() {
+        for (clause, misread) in [
+            ("unruled. The rule body could not be read", true),
+            ("Unruled", true),
+            ("I did not read the rule", true),
+            ("unruledness", false),
+            ("none. fine", false),
+            ("\"a clause\"", false),
+        ] {
+            assert_eq!(fine_clause_says_unruled(clause), misread, "{clause}");
         }
     }
 
