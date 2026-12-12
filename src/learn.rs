@@ -1,6 +1,7 @@
 //! `greenspotter learn`: reports what reviewers' `fine` rulings say about each
 //! pattern (ADR-0044 phase 3). It reads ruling records and writes nothing.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use crate::coverage::Failure;
@@ -304,14 +305,16 @@ fn recurring_groups(fine_clauses: &BTreeMap<String, Spellings>) -> Vec<ClauseGro
         .collect()
 }
 
-/// The spelling quoted most often; a tie goes to the one that sorts first.
-/// `max_by_key` keeps the last maximum, so the reversed scan keeps the first.
+/// The spelling quoted most often; a tie goes to the one with the fewest
+/// chars (the rule text rather than a long reviewer note), then to the one
+/// that sorts first. `max_by_key` keeps the last maximum, so the reversed scan
+/// keeps the first of what still ties.
 /// `None` only for a clause with no spelling, which no tally holds.
 fn most_frequent_spelling(spellings: &Spellings) -> Option<&str> {
     spellings
         .iter()
         .rev()
-        .max_by_key(|(_, ruled)| ruled.len())
+        .max_by_key(|(spelling, ruled)| (ruled.len(), Reverse(spelling.chars().count())))
         .map(|(spelling, _)| spelling.as_str())
 }
 
@@ -451,17 +454,68 @@ mod tests {
         assert_eq!(clause_key(""), "");
     }
 
+    fn spellings(counted: &[(&str, usize)]) -> Spellings {
+        counted
+            .iter()
+            .map(|(spelling, count)| {
+                (
+                    (*spelling).to_string(),
+                    vec![(String::new(), String::new()); *count],
+                )
+            })
+            .collect()
+    }
+
     #[test]
-    fn a_tie_shows_the_spelling_first_in_byte_order() {
-        let ruled = |count: usize| vec![(String::new(), String::new()); count];
-        let spellings: Spellings = [
-            ("b.".to_string(), ruled(2)),
-            ("a".to_string(), ruled(2)),
-            ("c".to_string(), ruled(1)),
-        ]
-        .into_iter()
-        .collect();
-        assert_eq!(most_frequent_spelling(&spellings), Some("a"));
+    fn a_tie_shows_the_shortest_spelling() {
+        let tied = spellings(&[("a long note", 1), ("z", 1)]);
+        assert_eq!(most_frequent_spelling(&tied), Some("z"));
         assert_eq!(most_frequent_spelling(&Spellings::new()), None);
+    }
+
+    #[test]
+    fn equal_length_spellings_show_the_first_in_byte_order() {
+        let tied = spellings(&[("b", 2), ("a", 2), ("c", 1)]);
+        assert_eq!(most_frequent_spelling(&tied), Some("a"));
+    }
+
+    #[test]
+    fn a_higher_count_beats_a_shorter_spelling() {
+        let counted = spellings(&[("long spelling", 2), ("s", 1)]);
+        assert_eq!(most_frequent_spelling(&counted), Some("long spelling"));
+    }
+
+    #[test]
+    fn length_counts_chars_not_bytes() {
+        // Both are 2 bytes: bytes would tie and pick "ab"; chars pick "é".
+        let tied = spellings(&[("ab", 1), ("é", 1)]);
+        assert_eq!(most_frequent_spelling(&tied), Some("é"));
+    }
+
+    #[test]
+    fn a_report_shows_the_rule_text_of_a_tied_group() {
+        // Byte order puts `"rule text"` first (a prefix of the note, and `"` < `r`),
+        // so the old choice showed the quoted spelling; the shortest is the bare text.
+        let note = "\"rule text\" (a long reviewer note about this one)";
+        let rulings: Vec<Ruling> = [
+            note,
+            "\"rule text\"",
+            "rule text",
+            "rule text.",
+            "rule text (n)",
+        ]
+        .iter()
+        .enumerate()
+        .map(|(n, clause)| Ruling {
+            tree: format!("t{n}"),
+            candidate: format!("c{n}"),
+            rule: "r".to_string(),
+            pattern_id: "r/p".to_string(),
+            fine: true,
+            clause: (*clause).to_string(),
+        })
+        .collect();
+        let out = report(&rulings);
+        assert!(out.contains("fine x5: rule text\n"), "{out}");
     }
 }
