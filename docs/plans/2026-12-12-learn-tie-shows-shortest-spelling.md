@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f08-learn-tie-shows-shortest-spelling
 repos: [greenspotter]
 adrs: []
@@ -40,11 +40,16 @@ When several spellings of a clause group tie on count, `greenspotter learn` show
 
 ## Phases
 
-- [x] Phase 1 — `most_frequent_spelling` picks the highest count, then the fewest chars (`chars().count()`, not byte length), then byte order, by keeping the reversed scan and `max_by_key` on `(ruled.len(), std::cmp::Reverse(chars))`; its doc comment (`src/learn.rs:307`) says so, and the test `a_tie_shows_the_spelling_first_in_byte_order` is renamed to match; the `--help` text only says "most frequent", so it stays. Unit tests, each failing on the old code except the count case and the equal-length case (a regression guard that passes on both): `("a long note",1)` and `("z",1)` show `z`; equal lengths `b` and `a` show `a` (the old byte-order test is replaced, not kept, and the empty-map `None` assertion stays); `("long spelling",2)` beats `("s",1)`; a multibyte case (`é` against `ab`, both count 1) pins chars over bytes; a report-level check of the `  fine xN:` line for a group shaped like `typescript-weak-name` (the note sorts first in byte order, so it fails on the old code): `src/learn.rs`
+- [x] Phase 1 — `most_frequent_spelling` picks the highest count, then the fewest chars (`chars().count()`, not byte length), then byte order, by keeping the reversed scan and `max_by_key` on `(ruled.len(), std::cmp::Reverse(chars))`; its doc comment (`src/learn.rs:307`) says so, and the test `a_tie_shows_the_spelling_first_in_byte_order` is renamed to match; the `--help` text only says "most frequent", so it stays. Unit tests, each failing on the old code except the count case and the equal-length case (a regression guard that passes on both): `("a long note",1)` and `("z",1)` show `z`; equal lengths `b` and `a` show `a` (the old byte-order test is replaced, not kept, and the empty-map `None` assertion stays); `("long spelling",2)` beats `("s",1)`; a multibyte case (`é` against `ab`, both count 1) pins chars over bytes; a report-level check of the `  fine xN:` line for a group shaped like `typescript-weak-name` (byte order puts the quoted spelling first, so it fails on the old code): `src/learn.rs`
 
 ## Verification
 
-Each unit test above is input → expected → actual, and the tie tests fail against the old function. `cargo test` and `cargo clippy -- -D warnings` are green. The smoke check on this machine's rulings could not run (see Outcome); the report-level test, whose long note sorts before the rule text as in the `typescript-weak-name` group, stands in for it.
+Each unit test above is input → expected → actual, and the tie tests fail against the old function. `cargo test` and `cargo clippy -- -D warnings` are green. The smoke check on this machine's rulings could not run (see Outcome); the report-level test stands in for it: byte order puts the quoted `"rule text"` first, so it fails on the old rule.
+
+## Implementation review
+
+- implementation-review: round 1 approve-with-changes (report test passed on old code; fixed, Verification reworded); Delta approve-with-changes (one comment wrong; fixed).
+- code-review backend: approve. lang:rust: approve; two low notes, deliberate: style only.
 
 ## Outcome
 

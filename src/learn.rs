@@ -494,8 +494,8 @@ mod tests {
 
     #[test]
     fn a_report_shows_the_rule_text_of_a_tied_group() {
-        // The quoted note sorts before the bare rule text (`"` < `r`), so the
-        // old byte-first choice showed the note.
+        // Byte order puts `"rule text"` first (a prefix of the note, and `"` < `r`),
+        // so the old choice showed the quoted spelling; the shortest is the bare text.
         let note = "\"rule text\" (a long reviewer note about this one)";
         let rulings: Vec<Ruling> = [
             note,
