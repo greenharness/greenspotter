@@ -494,13 +494,15 @@ mod tests {
 
     #[test]
     fn a_report_shows_the_rule_text_of_a_tied_group() {
+        // The quoted note sorts before the bare rule text (`"` < `r`), so the
+        // old byte-first choice showed the note.
         let note = "\"rule text\" (a long reviewer note about this one)";
         let rulings: Vec<Ruling> = [
             note,
             "\"rule text\"",
-            "\"rule text\".",
-            "\"rule text\" (n)",
-            "\"rule text\" (m)",
+            "rule text",
+            "rule text.",
+            "rule text (n)",
         ]
         .iter()
         .enumerate()
@@ -514,6 +516,6 @@ mod tests {
         })
         .collect();
         let out = report(&rulings);
-        assert!(out.contains("fine x5: \"rule text\"\n"), "{out}");
+        assert!(out.contains("fine x5: rule text\n"), "{out}");
     }
 }
