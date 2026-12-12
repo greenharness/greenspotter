@@ -29,6 +29,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-12: f06 closed (greenspotter#88): no change to the check or the pack; every `size --tree` finding in relais (13) and sre-agent (17) is a group ADR-0089 means to report. Filed sre-agent t15 (answer its 17) and decisions f218 (hitl: report only new or grown groups); relais's 13 are already relais f88.
 
+2026-12-12: f03 closed (greenspotter#85): serde_json 1.0.157 clears RUSTSEC-2026-0649, -0650 and -0659; no output greenspotter writes changes. Filed nothing: f03's Resolution names no follow-up.
+
 ## Not yet specified
 
 ## Out of scope
