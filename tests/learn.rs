@@ -329,3 +329,50 @@ fn a_bad_row_after_old_rows_is_reported_at_its_line_in_the_file() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("line 2:"), "{stderr}");
 }
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+#[test]
+fn misread_rulings_are_set_aside_and_counted_on_stderr() {
+    let mut none_fine = Row::new("a", "violation");
+    none_fine.clause = "none. fine: \"x\"";
+    let mut unruled = Row::new("b", "fine");
+    unruled.clause = "unruled. The rule body could not be read";
+    let mut real = Row::new("c", "violation");
+    real.clause = "No, the retry loop never backs off";
+    let mut quoted = Row::new("d", "fine");
+    quoted.clause = "\"a rule clause\"";
+    let file = fixture(
+        "misread.jsonl",
+        &[none_fine.line(), unruled.line(), real.line(), quoted.line()],
+    );
+    let out = learn(&[], &[&file]);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(stdout(&out), "r/p: violation 1, fine 1\n");
+    assert_eq!(
+        stderr(&out),
+        "greenspotter learn: set aside 1 violation and 1 fine ruling(s) whose clause contradicts the verdict\n"
+    );
+}
+
+#[test]
+fn a_misread_latest_record_hides_an_earlier_valid_one() {
+    let valid = Row::new("rv", "fine");
+    let mut misread = Row::new("rv", "violation");
+    misread.clause = "none. fine";
+    let file = fixture("superseded.jsonl", &[valid.line(), misread.line()]);
+    let out = learn(&[], &[&file]);
+    assert_eq!(stdout(&out), "");
+    assert_eq!(out.status.code(), Some(0));
+    assert!(stderr(&out).contains("set aside 1 violation and 0 fine"));
+}
+
+#[test]
+fn nothing_is_said_when_nothing_is_set_aside() {
+    let file = fixture("clean.jsonl", &[Row::new("rv", "fine").line()]);
+    let out = learn(&[], &[&file]);
+    assert_eq!(stdout(&out), "r/p: violation 0, fine 1\n");
+    assert_eq!(stderr(&out), "");
+}

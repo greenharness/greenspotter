@@ -6,6 +6,7 @@
 - `greenspotter learn` counts spellings of one `fine` clause together: a clause quoted with or without surrounding quotes, a period inside or after them, or a trailing reviewer's note (`"X"`, `"X."`, `"X".`, `"X" (note)`, `"X" — note`) is one group whose count is the sum, shown as its most frequent spelling, so a recurring clause reaches the 5-quote threshold once. A clause that opens with `"` counts as the quoted span (inner quotes kept); any other drops trailing `(…)` notes and `.,;:`. `ruled:` lines within a group are in (tree, candidate) order.
 - `greenspotter learn`: when spellings of one `fine` clause tie on count, the group shows the one with the fewest chars (the rule text, not a long reviewer note), then the byte-first.
 - serde_json 1.0.157: clears RUSTSEC-2026-0649, -0650, -0659; output unchanged.
+- `greenspotter learn` sets aside rulings whose clause contradicts the verdict and counts them nowhere: a `violation` whose clause opens `none` (`none. fine: ...`) or `no. fine`, and a `fine` whose clause opens `unruled` or `I did not read`. One line on stderr says how many of each; stdout and the exit status are unchanged. Over `--since 2026-11-13` on one machine that is 21 violation rulings of 2312 (old-format rows were already skipped), written by greenbelay.
 
 ## v0.22.1
 

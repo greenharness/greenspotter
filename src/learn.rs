@@ -42,6 +42,11 @@ flags:
   --since <date>     only records at or after this date (also --since=<date>)
   -h, --help         this text
 
+A ruling whose clause contradicts its verdict is set aside and left out of every
+count: a `violation` whose clause opens `none` or `no. fine`, a `fine`
+whose clause opens `unruled` or `I did not read`. When any was set aside, one
+line on stderr says how many of each.
+
 exit status:
   0  the report was printed
   2  usage error
@@ -78,8 +83,80 @@ pub(crate) fn run(args: &[String]) -> Result<String, Failure> {
         }
         texts.push(text);
     }
-    let rulings = latest_rulings(&texts, options.since.as_deref());
+    let (rulings, set_aside) = split_misread(latest_rulings(&texts, options.since.as_deref()));
+    if let Some(note) = set_aside.note() {
+        eprintln!("{note}");
+    }
     Ok(report(&rulings))
+}
+
+/// How many rulings were set aside because the clause contradicts the verdict.
+#[derive(Default)]
+struct SetAside {
+    violation: usize,
+    fine: usize,
+}
+
+impl SetAside {
+    fn note(&self) -> Option<String> {
+        (self.violation + self.fine > 0).then(|| {
+            format!(
+                "greenspotter learn: set aside {} violation and {} fine ruling(s) whose clause contradicts the verdict",
+                self.violation, self.fine
+            )
+        })
+    }
+}
+
+/// The rulings that count, and what was set aside.
+fn split_misread(rulings: Vec<Ruling>) -> (Vec<Ruling>, SetAside) {
+    let (aside, kept): (Vec<Ruling>, Vec<Ruling>) =
+        rulings.into_iter().partition(Ruling::is_misread);
+    let fine = aside.iter().filter(|ruling| ruling.fine).count();
+    let set_aside = SetAside {
+        violation: aside.len() - fine,
+        fine,
+    };
+    (kept, set_aside)
+}
+
+/// What follows `word` at the start of `text` when it is a whole word: the
+/// end, or a character that is not alphanumeric.
+fn after_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let rest = text.strip_prefix(word)?;
+    match rest.chars().next() {
+        Some(next) if next.is_alphanumeric() => None,
+        _ => Some(rest),
+    }
+}
+
+/// A `violation` whose clause says there is none (`none.`, `no; fine: ...`).
+/// holds-until: the writers (greenbelay, greenpiste, amont-agent) keep these
+/// openings; a new phrasing means this list is revisited.
+fn violation_clause_says_fine(clause: &str) -> bool {
+    let clause = clause.trim().to_lowercase();
+    if let Some(rest) = after_word(&clause, "none") {
+        return rest.is_empty() || rest.starts_with(['.', ';', ',', ':']);
+    }
+    after_word(&clause, "no")
+        .and_then(|rest| rest.strip_prefix(['.', ';', ':']))
+        .is_some_and(|rest| after_word(rest.trim_start(), "fine").is_some())
+}
+
+/// A `fine` whose clause says no rule was read (`unruled`, `I did not read`).
+fn fine_clause_says_unruled(clause: &str) -> bool {
+    let clause = clause.trim().to_lowercase();
+    after_word(&clause, "unruled").is_some() || after_word(&clause, "i did not read").is_some()
+}
+
+impl Ruling {
+    fn is_misread(&self) -> bool {
+        if self.fine {
+            fine_clause_says_unruled(&self.clause)
+        } else {
+            violation_clause_says_fine(&self.clause)
+        }
+    }
 }
 
 fn parse_options(args: &[String]) -> Result<Options, Failure> {
@@ -381,6 +458,42 @@ fn report(rulings: &[Ruling]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn violation_openings_that_say_fine() {
+        for (clause, misread) in [
+            ("none", true),
+            ("None. fine: \"x\"", true),
+            ("none; fine", true),
+            ("none, fine", true),
+            ("no. fine: x", true),
+            ("No; fine: x", true),
+            ("no: fine", true),
+            ("no, the retry loop never backs off", false),
+            ("No. Callers ignore the error", false),
+            ("no one checks the result", false),
+            ("none of the callers check it", false),
+            ("none-ish", false),
+            ("nonexistent handler", false),
+            ("", false),
+        ] {
+            assert_eq!(violation_clause_says_fine(clause), misread, "{clause}");
+        }
+    }
+
+    #[test]
+    fn fine_openings_that_say_unruled() {
+        for (clause, misread) in [
+            ("unruled. The rule body could not be read", true),
+            ("Unruled", true),
+            ("I did not read the rule", true),
+            ("unruledness", false),
+            ("none. fine", false),
+            ("\"a clause\"", false),
+        ] {
+            assert_eq!(fine_clause_says_unruled(clause), misread, "{clause}");
+        }
+    }
 
     const SHORT_NAME: &str =
         "A very short name such as `i` is acceptable only in a tiny, conventional scope";

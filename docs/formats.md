@@ -102,6 +102,10 @@ tool reads these records.
   clauses by their text with surrounding quotes, trailing punctuation and
   a trailing reviewer's note left out: a clause that opens with `"` counts as
   the quoted span, any other drops trailing `(…)` notes and `.,;:`.
+  A ruling whose clause contradicts its verdict is set aside and left out of every
+  count (it still supersedes an earlier record for the same review and
+  candidate): a `violation` whose clause opens `none` or `no. fine`, a `fine`
+  whose clause opens `unruled` or `I did not read`.
 - `at`: an RFC 3339 UTC time in the profile `YYYY-MM-DDTHH:MM:SS[.fraction]Z`
   (uppercase `T` and `Z`, no numeric offset), as `2026-10-24T12:00:00Z`.
 
