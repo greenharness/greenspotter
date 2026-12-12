@@ -100,6 +100,13 @@ none set aside nothing is added.
 - f05 window through `learn` (format `greenspotter.ruling/1` only): 2312 rulings, violation 68 → 47, 21 set aside (rust-weak-name 6, rust-panic 3, typescript-weak-name 3, rust-mut-param 3, python-print 2, one each go-global, go-print, manifest-entry, rust-sleep); stderr note says 21 and 0; independent script count 21 and 0.
 - `cargo test --test learn --bin greenspotter`: pass (table of openings, superseded pair, all-set-aside, clean run silent).
 
+## Implementation review
+
+- implementation-review (opus): round 1 approve-with-changes (flag arg split, wrong figures in Verification and CHANGELOG, phase text), all fixed; Delta approve. `unruled_x` boundary and the `I did not read it` example wording: deliberate.
+- backend (sonnet): approve-with-changes; holds-until comment, test rows and the supersede sentence added; Delta approve.
+- lang:rust (sonnet): approve-with-changes; `partition`, `SetAside` and `note()` applied; Delta approve; unused `Default` derive deliberate.
+- unix (sonnet): approve; lows deliberate (`_` counts as a word boundary). tui (sonnet): approve-with-changes; Delta approve; 100-column stderr note deliberate, like the skipped-rows note.
+
 ## Full reviews (reference)
 
 - backend: round 1 approve-with-changes (writers named wrong, `no` over-match, missing clause); round 2 approve, one low carried (name the note's full text in Verification).
