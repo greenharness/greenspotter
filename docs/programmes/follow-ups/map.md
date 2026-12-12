@@ -27,6 +27,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-12: f04 closed (greenspotter#87): `learn` groups a clause by its quoted span or its text without trailing notes and punctuation. Filed f08 (a tie shows the byte-first spelling, which can be a long note), from f04's final answer.
 
+2026-12-12: f06 closed (greenspotter#88): no change to the check or the pack; every `size --tree` finding in relais (13) and sre-agent (17) is a group ADR-0089 means to report. Filed sre-agent t15 (answer its 17) and decisions f218 (hitl: report only new or grown groups); relais's 13 are already relais f88.
+
 ## Not yet specified
 
 ## Out of scope
