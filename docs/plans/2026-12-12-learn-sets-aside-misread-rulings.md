@@ -107,6 +107,8 @@ none set aside nothing is added.
 - lang:rust (sonnet): approve-with-changes; `partition`, `SetAside` and `note()` applied; Delta approve; unused `Default` derive deliberate.
 - unix (sonnet): approve; lows deliberate (`_` counts as a word boundary). tui (sonnet): approve-with-changes; Delta approve; 100-column stderr note deliberate, like the skipped-rows note.
 
+- After the rebase onto newer main (CHANGELOG conflict only), all five seats re-ran on the new tree: implementation-review, unix approve; backend, lang:rust, tui approve-with-changes with lows and one medium. `deliberate:` backend medium (a `none` opening without `fine` is also set aside): the 4 window violations opening `none` without `none. fine` all say fine in substance (`none.`, `none; this one is fine`, `none. Line 91 prints ...`), so the broad opening matches the real records; the stderr count shows any over-match. Lows (80-column note, `Verdict` enum, extra test rows, second `holds-until` marker): deliberate, kept to leave the reviewed tree alone.
+
 ## Full reviews (reference)
 
 - backend: round 1 approve-with-changes (writers named wrong, `no` over-match, missing clause); round 2 approve, one low carried (name the note's full text in Verification).
