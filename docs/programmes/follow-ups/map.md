@@ -31,6 +31,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-12: f03 closed (greenspotter#85): serde_json 1.0.157 clears RUSTSEC-2026-0649, -0650 and -0659; no output greenspotter writes changes. Filed nothing: f03's Resolution names no follow-up.
 
+2026-12-12: f08 closed (greenspotter#93): a tie on count shows the spelling with the fewest chars, then the byte-first, so `learn` shows the rule text, not a long reviewer note. Filed nothing: f08's Resolution names one observation, that old `adr-lint.ruling/1` rows are read as history, which plan 2026-11-24 (rule 2, ADR-0076) already decides.
+
 ## Not yet specified
 
 ## Out of scope
