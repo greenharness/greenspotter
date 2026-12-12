@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f07-learn-counts-misread-rulings
 repos: [greenspotter]
 adrs: []
@@ -77,19 +77,28 @@ none set aside nothing is added.
 
 ## Phases
 
-- [ ] Phase 1 — `misread` in `src/learn.rs`, tests in `src/learn.rs` and `tests/learn.rs`, `USAGE`, the `clause` note in `docs/formats.md`, a fragment under `changes/`.
+- [x] Phase 1 — `misread` in `src/learn.rs`, tests in `src/learn.rs` and `tests/learn.rs`, `USAGE`, the `clause` note in `docs/formats.md`, a fragment under `changes/`.
 
 ## Decision log
 
 - 2026-12-12 — Fixed in `learn`, not at the writer: the writer is another
   repository's tool; a defensive reader is needed for the records already
   written either way.
+- 2026-12-12 — Observed on the real window: the 19 `unruled` fine records are
+  old-format rows (`adr-lint.ruling/1`) that `learn` already skips, so the
+  fine rule sets aside 0 there; it stays as a guard for the current format.
+  The 29 violations counted before include 8 old-format ones: `learn` sees 21.
 
 ## Verification
 
 - Phase 1 (manual smoke check, machine-dependent; the fixture tests are the gate): `greenspotter learn --since 2026-11-13 --from <each file in ~/.claude/greenbelay/rulings>`
   before and after → violation total 118 → 89, and the stderr `set aside:` line says 29 and 19, the counts of latest-per-key records matching the openings (checked with an independent script on the same files); stdout carries no such line.
 - Phase 1: `cargo test` → a table of openings (`none`, `None.`, `no. fine`, `no, ...`, `no one`, `none of the callers`, `unruled.`, `unruledness`, `I did not read it`) is dropped or kept as stated; a missing clause is kept; a latest misread record hides an earlier valid one; a fixture where every record is set aside prints only the stderr note and exits 0; no record set aside leaves output byte-identical.
+
+## Observed
+
+- f05 window through `learn` (format `greenspotter.ruling/1` only): 2312 rulings, violation 68 → 47, 21 set aside (rust-weak-name 6, rust-panic 3, typescript-weak-name 3, rust-mut-param 3, python-print 2, one each go-global, go-print, manifest-entry, rust-sleep); stderr note says 21 and 0; independent script count 21 and 0.
+- `cargo test --test learn --bin greenspotter`: pass (table of openings, superseded pair, all-set-aside, clean run silent).
 
 ## Full reviews (reference)
 
