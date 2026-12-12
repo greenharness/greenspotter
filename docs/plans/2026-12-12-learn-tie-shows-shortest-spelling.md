@@ -40,10 +40,14 @@ When several spellings of a clause group tie on count, `greenspotter learn` show
 
 ## Phases
 
-- [ ] Phase 1 — `most_frequent_spelling` picks the highest count, then the fewest chars (`chars().count()`, not byte length), then byte order, by keeping the reversed scan and `max_by_key` on `(ruled.len(), std::cmp::Reverse(chars))`; its doc comment (`src/learn.rs:307`) says so, and the test `a_tie_shows_the_spelling_first_in_byte_order` is renamed to match; the `--help` text only says "most frequent", so it stays. Unit tests, each failing on the old code except the count case and the equal-length case (a regression guard that passes on both): `("a long note",1)` and `("z",1)` show `z`; equal lengths `b` and `a` show `a` (the old byte-order test is replaced, not kept, and the empty-map `None` assertion stays); `("long spelling",2)` beats `("s",1)`; a multibyte case (`é` against `ab`, both count 1) pins chars over bytes; a report-level check of the `  fine xN:` line for a group shaped like `typescript-weak-name`: `src/learn.rs`
+- [x] Phase 1 — `most_frequent_spelling` picks the highest count, then the fewest chars (`chars().count()`, not byte length), then byte order, by keeping the reversed scan and `max_by_key` on `(ruled.len(), std::cmp::Reverse(chars))`; its doc comment (`src/learn.rs:307`) says so, and the test `a_tie_shows_the_spelling_first_in_byte_order` is renamed to match; the `--help` text only says "most frequent", so it stays. Unit tests, each failing on the old code except the count case and the equal-length case (a regression guard that passes on both): `("a long note",1)` and `("z",1)` show `z`; equal lengths `b` and `a` show `a` (the old byte-order test is replaced, not kept, and the empty-map `None` assertion stays); `("long spelling",2)` beats `("s",1)`; a multibyte case (`é` against `ab`, both count 1) pins chars over bytes; a report-level check of the `  fine xN:` line for a group shaped like `typescript-weak-name`: `src/learn.rs`
 
 ## Verification
 
 Each unit test above is input → expected → actual, and the tie tests fail against the old function. `cargo test` and `cargo clippy -- -D warnings` are green. As a smoke check, `greenspotter learn` on this machine's rulings changes the `typescript-weak-name` group's shown line from the reviewer note to the rule text; any other changed line must be a tie group, checked by diffing the output before and after.
+
+## Outcome
+
+Observed before the push: `cargo test` and `cargo clippy --all-targets -- -D warnings` are green, with the five new tests (shortest on a tie, byte-first on equal length, count beats length, chars not bytes, report line for a tied group). The smoke check on this machine's rulings could not run: `learn` skips every row there as written under the old format name (`adr-lint.ruling/1`), so the report-level test stands in for it. No `--help` text mentions the tie rule, so none changed.
 
 <!-- panel: repos=greenspotter reviewers=backend,lang:rust,tui,unix body-sha=430cc9a909a9 -->
