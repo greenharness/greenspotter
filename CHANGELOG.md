@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.23.1
+
+- Release only: v0.23.0 was tagged with `npm/eslint-config` still at 0.22.1, so the release check refused it and nothing was published. The npm package now carries the same version as the crate. The shell-directory signal below is v0.23.0's change, first published here.
+
 ## v0.23.0
 
 - `greenspotter size` gains a shell-directory signal (ADR-0109): production `*.sh` and `*.bash` files are counted by non-blank lines per immediate directory, apart from the language signals (the file ceiling, growth, function length and package groups are unchanged). Excluded: a path component `tests`, `test`, `e2e`, `hack`, `completions` or a vendored directory, a base name `test-*.sh`, `*_test.sh` or `*.test.sh`, and a generated header. `[size]` gains `shell_dir_lines` (default 800). On the committed tree each directory at or over the mark prints `warn: shell directory <dir>: <n> lines (>= <mark>)`; the number of such directories may not rise above the merge-base's (exit 1, naming the rising directory; skipped with the existing stderr line without a merge-base or in a shallow clone). `--staged` prints nothing for shell. `size count` and `size summary` gain a shell-directories line; the summary is now at most five lines (`docs/formats.md`). Exit codes are unchanged.
