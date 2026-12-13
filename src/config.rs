@@ -88,6 +88,9 @@ pub struct SizeConfig {
     pub growth_days: usize,
     pub function_lines: usize,
     pub group_lines: usize,
+    /// Non-blank production shell lines in one directory that make it a
+    /// finding (ADR-0109).
+    pub shell_dir_lines: usize,
     /// The directory whose top-level modules are the package groups.
     pub package_root: Option<String>,
 }
@@ -97,12 +100,13 @@ const MAX_SIZE_THRESHOLD: usize = 10_000_000;
 /// The largest growth window: a hundred years.
 const MAX_GROWTH_DAYS: usize = 36_500;
 
-const SIZE_KEYS: [&str; 6] = [
+const SIZE_KEYS: [&str; 7] = [
     "ceiling",
     "growth_lines",
     "growth_days",
     "function_lines",
     "group_lines",
+    "shell_dir_lines",
     "package_root",
 ];
 
@@ -161,6 +165,7 @@ fn parse_size(text: &str) -> Result<Option<SizeConfig>, String> {
         growth_days: count("growth_days", 30, MAX_GROWTH_DAYS)?,
         function_lines: count("function_lines", 100, MAX_SIZE_THRESHOLD)?,
         group_lines: count("group_lines", 300, MAX_SIZE_THRESHOLD)?,
+        shell_dir_lines: count("shell_dir_lines", 800, MAX_SIZE_THRESHOLD)?,
         package_root,
     }))
 }
@@ -209,9 +214,10 @@ mod tests {
                 size.growth_days,
                 size.function_lines,
                 size.group_lines,
+                size.shell_dir_lines,
                 size.package_root
             ),
-            (1000, 200, 30, 100, 300, None)
+            (1000, 200, 30, 100, 300, 800, None)
         );
     }
 
@@ -225,9 +231,20 @@ mod tests {
     }
 
     #[test]
+    fn shell_dir_lines_takes_the_default_and_an_override() {
+        let default = size_of("[size]\n").unwrap().unwrap();
+        assert_eq!(default.shell_dir_lines, 800);
+        let set = size_of("[size]\nshell_dir_lines = 50\n").unwrap().unwrap();
+        assert_eq!(set.shell_dir_lines, 50);
+    }
+
+    #[test]
     fn invalid_sections_are_errors_naming_the_line() {
         for text in [
             "[size]\nceiling = 0\n",
+            "[size]\nshell_dir_lines = 0\n",
+            "[size]\nshell_dir_lines = \"many\"\n",
+            "[size]\nshell_dir_lines = 10000001\n",
             "[size]\nceiling = 10000001\n",
             "[size]\ngrowth_days = 36501\n",
             "[size]\nceiling = \"big\"\n",

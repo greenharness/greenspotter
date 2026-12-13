@@ -2,11 +2,14 @@
 //! tree is listed with `git ls-tree`, and only the blobs the path classifier
 //! leaves as candidates are read, through one `git cat-file --batch`.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 
 use crate::coverage::Failure;
 use crate::process;
+
+use greenspotter::config::SizeConfig;
 
 use super::classify::{self, Kind, Language};
 
@@ -19,6 +22,9 @@ pub(super) struct Census {
     /// Files with more non-blank production lines than the ceiling, largest
     /// first, then by path.
     pub(super) over_ceiling: Vec<(String, usize)>,
+    /// Directories whose production shell files hold `shell_dir_lines` or
+    /// more non-blank lines (ADR-0109), largest first, then by path.
+    pub(super) shell_dirs: Vec<(String, usize)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -32,7 +38,7 @@ fn git_failure(cause: process::Failure) -> Failure {
     Failure::CouldNotRun(cause.into_message())
 }
 
-pub(super) fn census(root: &Path, revision: &str, ceiling: usize) -> Result<Census, Failure> {
+pub(super) fn census(root: &Path, revision: &str, size: &SizeConfig) -> Result<Census, Failure> {
     let listing = process::run_bytes(
         "git",
         &["ls-tree", "-r", "-l", "-z", revision],
@@ -44,7 +50,13 @@ pub(super) fn census(root: &Path, revision: &str, ceiling: usize) -> Result<Cens
         candidates,
         not_utf8,
     } = candidates_of(&listing);
-    let contents = read_blobs(root, &candidates)?;
+    let shells = shell_blobs(&listing);
+    let mut wanted: Vec<(&str, &str)> = candidates
+        .iter()
+        .map(|candidate| (candidate.path.as_str(), candidate.object.as_str()))
+        .collect();
+    wanted.extend(shells.iter().map(|(path, object)| (*path, *object)));
+    let contents = read_objects(root, &wanted)?;
     let mut production_files = 0;
     let mut over_ceiling = Vec::new();
     for (candidate, bytes) in candidates.iter().zip(&contents) {
@@ -55,16 +67,73 @@ pub(super) fn census(root: &Path, revision: &str, ceiling: usize) -> Result<Cens
         }
         production_files += 1;
         let lines = classify::production_lines(candidate.language, &text);
-        if lines > ceiling {
+        if lines > size.ceiling {
             over_ceiling.push((candidate.path.clone(), lines));
         }
     }
+    let mut per_directory: BTreeMap<&str, usize> = BTreeMap::new();
+    for ((path, _), bytes) in shells.iter().zip(&contents[candidates.len()..]) {
+        let text = String::from_utf8_lossy(bytes);
+        let head: Vec<&str> = text.lines().take(10).collect();
+        if classify::is_shell_production(path, &head) {
+            *per_directory
+                .entry(classify::shell_directory(path))
+                .or_insert(0) += classify::non_blank_lines(&text);
+        }
+    }
+    let mut shell_dirs: Vec<(String, usize)> = per_directory
+        .into_iter()
+        .filter(|(_, lines)| *lines >= size.shell_dir_lines)
+        .map(|(directory, lines)| (directory.to_string(), lines))
+        .collect();
     over_ceiling.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
+    shell_dirs.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
     Ok(Census {
         not_utf8,
         production_files,
         over_ceiling,
+        shell_dirs,
     })
+}
+
+/// The `(path, object)` of each regular shell file of a listing whose path
+/// does not already make it non-production.
+fn shell_blobs(listing: &[u8]) -> Vec<(&str, &str)> {
+    regular_blobs(listing)
+        .0
+        .into_iter()
+        .filter(|(path, _)| classify::is_shell(path) && classify::is_shell_production_path(path))
+        .collect()
+}
+
+/// The `(path, object)` of each regular file of a `ls-tree -r -l -z` listing,
+/// and how many paths were skipped because they are not UTF-8.
+fn regular_blobs(listing: &[u8]) -> (Vec<(&str, &str)>, usize) {
+    let mut found = Vec::new();
+    let mut not_utf8 = 0;
+    for record in listing.split(|byte| *byte == 0) {
+        let Some(tab) = record.iter().position(|byte| *byte == b'\t') else {
+            continue;
+        };
+        let Ok(meta) = std::str::from_utf8(&record[..tab]) else {
+            continue;
+        };
+        let Ok(path) = std::str::from_utf8(&record[tab + 1..]) else {
+            not_utf8 += 1;
+            continue;
+        };
+        let mut fields = meta.split_whitespace();
+        let (Some(mode), Some("blob"), Some(object)) =
+            (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        if mode != "100644" && mode != "100755" {
+            continue;
+        }
+        found.push((path, object));
+    }
+    (found, not_utf8)
 }
 
 /// The paths of a NUL-separated listing that are UTF-8; each one that is
@@ -103,28 +172,9 @@ pub(super) fn candidates_of(listing: &[u8]) -> Listing {
 /// The regular files of a listing that are source of a counted language and
 /// that `keep` accepts.
 pub(super) fn listed(listing: &[u8], keep: impl Fn(&str, Language) -> bool) -> Listing {
+    let (blobs, not_utf8) = regular_blobs(listing);
     let mut found = Vec::new();
-    let mut not_utf8 = 0;
-    for record in listing.split(|byte| *byte == 0) {
-        let Some(tab) = record.iter().position(|byte| *byte == b'\t') else {
-            continue;
-        };
-        let Ok(meta) = std::str::from_utf8(&record[..tab]) else {
-            continue;
-        };
-        let Ok(path) = std::str::from_utf8(&record[tab + 1..]) else {
-            not_utf8 += 1;
-            continue;
-        };
-        let mut fields = meta.split_whitespace();
-        let (Some(mode), Some("blob"), Some(object)) =
-            (fields.next(), fields.next(), fields.next())
-        else {
-            continue;
-        };
-        if mode != "100644" && mode != "100755" {
-            continue;
-        }
+    for (path, object) in blobs {
         let Some(language) = classify::language_of(path) else {
             continue;
         };
@@ -161,12 +211,22 @@ pub(super) fn not_utf8_note(count: usize) -> Option<String> {
 
 /// The bytes of each candidate's blob, in candidate order.
 pub(super) fn read_blobs(root: &Path, candidates: &[Candidate]) -> Result<Vec<Vec<u8>>, Failure> {
-    if candidates.is_empty() {
+    let wanted: Vec<(&str, &str)> = candidates
+        .iter()
+        .map(|candidate| (candidate.path.as_str(), candidate.object.as_str()))
+        .collect();
+    read_objects(root, &wanted)
+}
+
+/// The bytes of each `(path, object)` blob, in order, through one
+/// `git cat-file --batch`.
+fn read_objects(root: &Path, wanted: &[(&str, &str)]) -> Result<Vec<Vec<u8>>, Failure> {
+    if wanted.is_empty() {
         return Ok(Vec::new());
     }
     let mut request = Vec::new();
-    for candidate in candidates {
-        request.extend_from_slice(candidate.object.as_bytes());
+    for (_, object) in wanted {
+        request.extend_from_slice(object.as_bytes());
         request.push(b'\n');
     }
     let answer = process::run_with_input(
@@ -177,15 +237,11 @@ pub(super) fn read_blobs(root: &Path, candidates: &[Candidate]) -> Result<Vec<Ve
         request,
     )
     .map_err(git_failure)?;
-    let mut contents = Vec::with_capacity(candidates.len());
+    let mut contents = Vec::with_capacity(wanted.len());
     let mut cursor = 0;
-    for candidate in candidates {
-        let broken = || {
-            Failure::CouldNotRun(format!(
-                "`git cat-file --batch` answered {} unreadably",
-                candidate.path
-            ))
-        };
+    for (path, _) in wanted {
+        let broken =
+            || Failure::CouldNotRun(format!("`git cat-file --batch` answered {path} unreadably"));
         let end = answer[cursor..]
             .iter()
             .position(|byte| *byte == b'\n')

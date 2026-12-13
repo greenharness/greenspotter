@@ -532,6 +532,7 @@ mod tests {
             growth_days: 30,
             function_lines,
             group_lines: 1000,
+            shell_dir_lines: 800,
             package_root: None,
         }
     }

@@ -96,6 +96,52 @@ pub(super) fn classify_path(path: &str, language: Language) -> Kind {
     Kind::Production
 }
 
+/// Directory names whose shell files are not production (ADR-0109).
+const SHELL_EXCLUDED_DIRECTORIES: [&str; 5] = ["tests", "test", "e2e", "hack", "completions"];
+
+/// Whether `path` is a shell file by its extension; shell files never enter
+/// `language_of`, so no other signal counts them.
+pub(super) fn is_shell(path: &str) -> bool {
+    path.ends_with(".sh") || path.ends_with(".bash")
+}
+
+/// Whether a shell file is production by its path alone: no directory of it
+/// is a test, e2e, hack, completions or vendored directory, and its base name
+/// is not `test-*.sh`, `*_test.sh` or `*.test.sh`.
+pub(super) fn is_shell_production_path(path: &str) -> bool {
+    let mut parts: Vec<&str> = path.split('/').collect();
+    let base = parts.pop().unwrap_or("");
+    if parts.iter().any(|part| {
+        SHELL_EXCLUDED_DIRECTORIES.contains(part) || VENDORED_DIRECTORIES.contains(part)
+    }) {
+        return false;
+    }
+    let stem = base
+        .strip_suffix(".sh")
+        .or_else(|| base.strip_suffix(".bash"))
+        .unwrap_or(base);
+    !((base.starts_with("test-") && base.ends_with(".sh"))
+        || stem.ends_with("_test")
+        || stem.ends_with(".test"))
+}
+
+/// Whether a shell file is production given its first lines too.
+pub(super) fn is_shell_production(path: &str, head: &[&str]) -> bool {
+    is_shell_production_path(path) && !has_generated_header(head)
+}
+
+/// The directory a shell file counts toward: its immediate one, `.` at the
+/// repository root.
+pub(super) fn shell_directory(path: &str) -> &str {
+    path.rsplit_once('/')
+        .map_or(".", |(directory, _)| directory)
+}
+
+/// Lines with a non-whitespace character.
+pub(super) fn non_blank_lines(text: &str) -> usize {
+    text.lines().filter(|line| !line.trim().is_empty()).count()
+}
+
 /// `name.<marker>.ts` or `name.<marker>.tsx` for one of the markers.
 fn has_marker_suffix(base: &str, markers: &[&str]) -> bool {
     let Some(stem) = base
@@ -217,6 +263,62 @@ mod tests {
         assert_eq!(language_of("b.py"), Some(Language::Python));
         assert_eq!(language_of("b.mts"), None);
         assert_eq!(language_of("Makefile"), None);
+    }
+
+    #[test]
+    fn shell_files_never_have_a_language() {
+        assert_eq!(language_of("a.sh"), None);
+        assert_eq!(language_of("a.bash"), None);
+        assert!(is_shell("x/a.sh") && is_shell("a.bash") && !is_shell("a.zsh"));
+    }
+
+    #[test]
+    fn each_shell_exclusion_is_not_production() {
+        for path in [
+            "tests/a.sh",
+            "x/test/a.sh",
+            "e2e/a.sh",
+            "a/hack/b.sh",
+            "completions/a.bash",
+            "node_modules/x/a.sh",
+            "vendor/a.sh",
+            "dist/a.sh",
+            "build/a.sh",
+            "coverage/a.sh",
+            ".next/a.sh",
+            "public/a.sh",
+            "scripts/test-run.sh",
+            "scripts/run_test.sh",
+            "scripts/run.test.sh",
+        ] {
+            assert!(!is_shell_production_path(path), "{path}");
+        }
+        for path in [
+            "scripts/run.sh",
+            "scripts/testing.sh",
+            "scripts/tester.bash",
+            "a.sh",
+            "scripts/test-run.bash",
+            "scripts/contest.sh",
+        ] {
+            assert!(is_shell_production_path(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_generated_header_excludes_a_shell_file() {
+        assert!(!is_shell_production(
+            "s/a.sh",
+            &["#!/bin/sh", "# DO NOT EDIT"]
+        ));
+        assert!(is_shell_production("s/a.sh", &["#!/bin/sh"]));
+    }
+
+    #[test]
+    fn the_shell_directory_is_the_immediate_one() {
+        assert_eq!(shell_directory("a/b/c.sh"), "a/b");
+        assert_eq!(shell_directory("c.sh"), ".");
+        assert_eq!(non_blank_lines("a\n \t\n\nb\n"), 2);
     }
 
     #[test]
