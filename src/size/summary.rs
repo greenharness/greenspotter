@@ -1,4 +1,4 @@
-//! `greenspotter size summary`: at most four lines of at most 80 columns
+//! `greenspotter size summary`: at most five lines of at most 80 columns
 //! (`greenspotter.size-summary/1`, docs/formats.md) on the committed tree. A
 //! line whose data cannot be read, or is empty, is left out and the cause of
 //! the first goes to stderr.
@@ -21,6 +21,7 @@ const HEADER: &str = "size (greenspotter.toml, ADR-0089):";
 const FILES_PREFIX: &str = "  files    ";
 const GROWING_PREFIX: &str = "  growing  ";
 const GROUPS_PREFIX: &str = "  groups   ";
+const SHELL_PREFIX: &str = "  shell    ";
 
 /// A list entry: a name that may be cut in the middle, and the rest of it.
 struct Item {
@@ -29,7 +30,7 @@ struct Item {
 }
 
 /// `name` cut in the middle with `…` to at most `room` characters.
-fn cut_middle(name: &str, room: usize) -> String {
+pub(super) fn cut_middle(name: &str, room: usize) -> String {
     let length = name.chars().count();
     if length <= room {
         return name.to_string();
@@ -194,6 +195,22 @@ fn groups_line(
     )))
 }
 
+fn shell_line(size: &SizeConfig, dirs: &[(String, usize)]) -> Option<String> {
+    if dirs.is_empty() {
+        return None;
+    }
+    let lead = format!(
+        "{SHELL_PREFIX}{} of {}+ lines; largest: ",
+        dirs.len(),
+        size.shell_dir_lines
+    );
+    let budget = WIDTH.saturating_sub(lead.chars().count());
+    Some(format!(
+        "{lead}{}",
+        fit_items(&sized_items(dirs), ", ", budget)
+    ))
+}
+
 /// Prints the summary of the committed tree; exit 0 whatever it found.
 pub(super) fn run(
     size: &SizeConfig,
@@ -204,12 +221,12 @@ pub(super) fn run(
 ) -> Result<usize, Failure> {
     let mut lines = vec![HEADER.to_string()];
     if has_head_commit(root)? {
-        let head = tree::census(root, "HEAD", size.ceiling)?;
+        let head = tree::census(root, "HEAD", size)?;
         if let Some(line) = tree::not_utf8_note(head.not_utf8) {
             note(err, &line)?;
         }
         let before = match merge_base(root)? {
-            Ok(base) => Some(tree::census(root, &base, size.ceiling)?.over_ceiling.len()),
+            Ok(base) => Some(tree::census(root, &base, size)?.over_ceiling.len()),
             Err(skip) => {
                 note(err, &skip.diagnostic(RATCHET))?;
                 None
@@ -218,6 +235,7 @@ pub(super) fn run(
         lines.extend(files_line(size, &head.over_ceiling, before));
         lines.extend(growing_line(size, root, now, &head.over_ceiling, err)?);
         lines.extend(groups_line(size, root, err)?);
+        lines.extend(shell_line(size, &head.shell_dirs));
     } else {
         note(err, &Skip::NoCommit.diagnostic(RATCHET))?;
     }
@@ -331,7 +349,7 @@ mod tests {
     }
 
     fn assert_fits(out: &str) {
-        assert!(out.lines().count() <= 4, "{out}");
+        assert!(out.lines().count() <= 5, "{out}");
         for line in out.lines() {
             assert!(line.chars().count() <= 80, "too wide: {line}");
         }

@@ -1,7 +1,8 @@
 //! `greenspotter size`: the code-size signals of ADR-0089, read from the
 //! `[size]` section of `greenspotter.toml`. A repository without the section
 //! gets no output and exit 0. The signals are the file-over-ceiling count
-//! ratchet, growth, function length and package groups, with `count` and
+//! ratchet, growth, function length, package groups and the shell-directory
+//! ratchet (ADR-0109), with `count` and
 //! `summary` reporting them; this module parses the command line, shares the
 //! history probes and routes to the signals.
 
@@ -28,7 +29,7 @@ usage: greenspotter size [--staged|--tree] [-C <dir>] [--no-color]
        greenspotter size summary [-C <dir>] [--no-color]
 
 Checks the size signals of the `[size]` section of greenspotter.toml
-(ADR-0089). Warn-only: a repository without the section prints nothing.
+(ADR-0089, ADR-0109). Warn-only: a repository without the section prints nothing.
 
   (none)  the ratchet: the number of production files over the ceiling must
           not rise above the merge-base's; `--tree` is the default
@@ -41,13 +42,21 @@ Checks the size signals of the `[size]` section of greenspotter.toml
           (ast-grep); a `holds-until:` comment on the first line above it
           that is not an attribute, decorator or doc comment waives it
   count   prints the production files and the files over the ceiling at HEAD
-          and, when there is a merge-base, there, then the functions over
+          and, when there is a merge-base, there, then the shell directories
+          at or over `shell_dir_lines`, then the functions over
           `function_lines` at HEAD (omitted, with one line on stderr, when
           ast-grep is not installed)
-  summary at most four lines of at most 80 columns on the committed tree
+  summary at most five lines of at most 80 columns on the committed tree
           (`greenspotter.size-summary/1`, docs/formats.md): the files over
-          the ceiling, the growing ones, the package groups; a part that
-          cannot be read or is empty is left out; nothing without `[size]`
+          the ceiling, the growing ones, the package groups, the shell
+          directories; a part that cannot be read or is empty is left out;
+          nothing without `[size]`
+
+Shell (ADR-0109): production `*.sh` and `*.bash` non-blank lines are counted
+per directory, apart from the language signals. On the committed tree a
+directory at or over `shell_dir_lines` (default 800) is a `warn:` line, and the
+number of such directories may not rise above the merge-base's (exit 1). The
+signal is tree-only: `--staged` prints nothing for shell.
 
 flags:
   --staged      the staged signals
@@ -58,7 +67,7 @@ flags:
 
 exit status:
   0  no findings, or no `[size]` section
-  1  a size signal found something (ratchet, growth, function length, package
+  1  a size signal found something (ratchet, shell-directory ratchet, growth, function length, package
      group, or a waiver that has expired or has no reason)
   2  usage error
   3  could not run (greenspotter.toml unreadable or its `[size]` invalid,
@@ -240,7 +249,7 @@ fn execute_with(
 }
 
 /// What the ratchet's skip diagnostic calls the signal.
-pub(super) const RATCHET: &str = "the file-over-ceiling ratchet";
+pub(super) const RATCHET: &str = "the size ratchets (files over the ceiling, shell directories)";
 /// What growth's skip diagnostic calls the signal.
 pub(super) const GROWTH: &str = "growth";
 
@@ -352,6 +361,28 @@ fn short(commit: &str) -> &str {
     &commit[..commit.len().min(12)]
 }
 
+/// The config key the shell-directory warning names on its second line.
+const SHELL_KEY: &str = "shell_dir_lines";
+
+/// The warn lines for the shell directories at or over the mark, each a
+/// stdout line and an indented second line naming the `[size]` key, under 80
+/// columns.
+fn shell_warnings(size: &SizeConfig, dirs: &[(String, usize)]) -> String {
+    let mut text = String::new();
+    for (directory, lines) in dirs {
+        let tail = format!(": {lines} lines (>= {})", size.shell_dir_lines);
+        let lead = "warn: shell directory ";
+        let room = 79usize.saturating_sub(lead.len() + tail.len());
+        text.push_str(&format!(
+            "{lead}{}{tail}\n  raise {SHELL_KEY} in greenspotter.toml, or split\n",
+            summary::cut_middle(directory, room)
+        ));
+    }
+    text
+}
+
+/// Returns how many ratchets rose: the file count and the shell-directory
+/// count are each one finding.
 fn ratchet(
     size: &SizeConfig,
     root: &Path,
@@ -359,29 +390,51 @@ fn ratchet(
     err: &mut impl Write,
 ) -> Result<usize, Failure> {
     let base = match merge_base(root)? {
-        Ok(base) => base,
-        Err(skip) => return skipped(&skip, err),
+        Err(Skip::NoCommit) => return skipped(&Skip::NoCommit, err),
+        other => other,
     };
-    let head = tree::census(root, "HEAD", size.ceiling)?;
+    let head = tree::census(root, "HEAD", size)?;
     if let Some(line) = tree::not_utf8_note(head.not_utf8) {
         write_line(err, &line)?;
     }
-    let before = tree::census(root, &base, size.ceiling)?;
-    if head.over_ceiling.len() <= before.over_ceiling.len() {
-        return Ok(0);
+    write_all(out, &shell_warnings(size, &head.shell_dirs))?;
+    let base = match base {
+        Ok(base) => base,
+        Err(skip) => return skipped(&skip, err),
+    };
+    let before = tree::census(root, &base, size)?;
+    let mut rose = 0;
+    if head.over_ceiling.len() > before.over_ceiling.len() {
+        let mut text = format!(
+            "files over {} lines: {} at HEAD, {} at the merge-base ({}): the count rose\n",
+            size.ceiling,
+            head.over_ceiling.len(),
+            before.over_ceiling.len(),
+            short(&base)
+        );
+        for (path, lines) in &head.over_ceiling {
+            text.push_str(&format!("  {path} {lines} lines\n"));
+        }
+        write_all(out, &text)?;
+        rose += 1;
     }
-    let mut text = format!(
-        "files over {} lines: {} at HEAD, {} at the merge-base ({}): the count rose\n",
-        size.ceiling,
-        head.over_ceiling.len(),
-        before.over_ceiling.len(),
-        short(&base)
-    );
-    for (path, lines) in &head.over_ceiling {
-        text.push_str(&format!("  {path} {lines} lines\n"));
+    if head.shell_dirs.len() > before.shell_dirs.len() {
+        let mut text = format!(
+            "shell directories at or over {} lines: {} at HEAD, {} at the merge-base ({}): the count rose\n",
+            size.shell_dir_lines,
+            head.shell_dirs.len(),
+            before.shell_dirs.len(),
+            short(&base)
+        );
+        for (directory, lines) in &head.shell_dirs {
+            if !before.shell_dirs.iter().any(|(was, _)| was == directory) {
+                text.push_str(&format!("  {directory} {lines} lines\n"));
+            }
+        }
+        write_all(out, &text)?;
+        rose += 1;
     }
-    write_all(out, &text)?;
-    Ok(1)
+    Ok(rose)
 }
 
 fn skipped(skip: &Skip, err: &mut impl Write) -> Result<usize, Failure> {
@@ -399,7 +452,7 @@ fn count(
     if !has_head_commit(root)? {
         return skipped(&Skip::NoCommit, err);
     }
-    let head = tree::census(root, "HEAD", size.ceiling)?;
+    let head = tree::census(root, "HEAD", size)?;
     if let Some(line) = tree::not_utf8_note(head.not_utf8) {
         write_line(err, &line)?;
     }
@@ -411,7 +464,7 @@ fn count(
     );
     match merge_base(root)? {
         Ok(base) => {
-            let before = tree::census(root, &base, size.ceiling)?;
+            let before = tree::census(root, &base, size)?;
             text.push_str(&format!(
                 "merge-base {} over {}: {}\n",
                 short(&base),
@@ -423,6 +476,11 @@ fn count(
             skipped(&skip, err)?;
         }
     }
+    text.push_str(&format!(
+        "shell directories at or over {}: {}\n",
+        size.shell_dir_lines,
+        head.shell_dirs.len()
+    ));
     if let Some(over) = functions::count_tree(size, root, ast_grep, "HEAD", err)? {
         text.push_str(&format!("functions over {}: {over}\n", size.function_lines));
     }
@@ -785,6 +843,149 @@ mod tests {
             &mut Vec::new(),
         );
         assert_eq!(outcome.unwrap(), 1);
+    }
+
+    fn shell_lines(count: usize) -> String {
+        "echo hi\n".repeat(count)
+    }
+
+    /// A repository on `trunk` (also `main`) with one 800-line shell
+    /// directory, then branch `work`.
+    fn shell_repository(name: &str, config: &str) -> Scratch {
+        let scratch = Scratch::new(name);
+        repository(&scratch.0, config);
+        write(&scratch.0, "ci/run.sh", &shell_lines(800));
+        git(&scratch.0, &["add", "-A"]);
+        git(&scratch.0, &["commit", "-q", "-m", "chore: shell"]);
+        git(&scratch.0, &["branch", "-q", "main", "trunk"]);
+        git(&scratch.0, &["checkout", "-q", "-b", "work"]);
+        scratch
+    }
+
+    #[test]
+    fn a_huge_shell_file_leaves_the_file_ceiling_count_unchanged() {
+        let scratch = Scratch::new("shell-ceiling");
+        repository(&scratch.0, "[size]\nceiling = 10\nshell_dir_lines = 5000\n");
+        write(&scratch.0, "tools/big.sh", &shell_lines(1500));
+        git(&scratch.0, &["add", "-A"]);
+        git(&scratch.0, &["commit", "-q", "-m", "chore: shell"]);
+        let (outcome, out, _) = run_in(&scratch.0, &["count"]);
+        assert_eq!(outcome.unwrap(), 0);
+        assert!(
+            out.starts_with("production files: 1\nover 10: 0\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("shell directories at or over 5000: 0\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_shell_directory_over_the_mark_warns_and_a_second_one_fails_the_ratchet() {
+        let scratch = shell_repository("shell-rise", "[size]\nshell_dir_lines = 800\n");
+        let (outcome, out, err) = run_in(&scratch.0, &["--tree"]);
+        assert_eq!((outcome.unwrap(), err.as_str()), (0, ""));
+        assert!(
+            out.starts_with("warn: shell directory ci: 800 lines (>= 800)\n  "),
+            "{out}"
+        );
+        assert!(
+            out.contains("shell_dir_lines in greenspotter.toml"),
+            "{out}"
+        );
+        assert!(out.lines().all(|line| line.chars().count() < 80), "{out}");
+        write(&scratch.0, "ops/a.sh", &shell_lines(799));
+        write(&scratch.0, "ops/b.bash", &shell_lines(1));
+        git(&scratch.0, &["add", "-A"]);
+        git(&scratch.0, &["commit", "-q", "-m", "chore: second"]);
+        let (outcome, out, _) = run_in(&scratch.0, &["--tree"]);
+        assert_eq!(outcome.unwrap(), 1);
+        assert!(out.contains("2 at HEAD, 1 at the merge-base"), "{out}");
+        assert!(out.contains("  ops 800 lines\n"), "{out}");
+        assert!(!out.contains("  ci 800 lines"), "{out}");
+    }
+
+    #[test]
+    fn a_shell_directory_under_the_mark_prints_nothing() {
+        let scratch = Scratch::new("shell-under");
+        repository(&scratch.0, "[size]\nshell_dir_lines = 800\n");
+        write(&scratch.0, "ops/a.sh", &shell_lines(799));
+        write(&scratch.0, "ops/blank.sh", "\n  \n\n");
+        git(&scratch.0, &["add", "-A"]);
+        git(&scratch.0, &["commit", "-q", "-m", "chore: shell"]);
+        git(&scratch.0, &["branch", "-q", "main", "trunk"]);
+        let (outcome, out, err) = run_in(&scratch.0, &["--tree"]);
+        assert_eq!(
+            (outcome.unwrap(), out, err),
+            (0, String::new(), String::new())
+        );
+    }
+
+    #[test]
+    fn staged_prints_nothing_for_shell() {
+        let scratch = shell_repository("shell-staged", "[size]\nshell_dir_lines = 10\n");
+        write(&scratch.0, "ci/more.sh", &shell_lines(2000));
+        git(&scratch.0, &["add", "-A"]);
+        let (outcome, out, err) = run_in(&scratch.0, &["--staged"]);
+        assert_eq!((outcome.unwrap(), out), (0, String::new()));
+        assert!(!err.contains("shell"), "{err}");
+    }
+
+    #[test]
+    fn excluded_shell_files_never_make_a_directory() {
+        let scratch = Scratch::new("shell-excluded");
+        repository(&scratch.0, "[size]\nshell_dir_lines = 10\n");
+        for path in [
+            "tests/a.sh",
+            "x/e2e/a.sh",
+            "hack/a.sh",
+            "completions/a.bash",
+            "vendor/a.sh",
+            "ops/test-run.sh",
+            "ops/run_test.sh",
+            "ops/run.test.sh",
+        ] {
+            write(&scratch.0, path, &shell_lines(20));
+        }
+        write(
+            &scratch.0,
+            "ops/gen.sh",
+            &format!("# DO NOT EDIT\n{}", shell_lines(20)),
+        );
+        git(&scratch.0, &["add", "-A"]);
+        git(&scratch.0, &["commit", "-q", "-m", "chore: shell"]);
+        let (_, out, _) = run_in(&scratch.0, &["count"]);
+        assert!(
+            out.contains("shell directories at or over 10: 0\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn the_summary_names_shell_directories() {
+        let scratch = shell_repository("shell-summary", "[size]\nshell_dir_lines = 800\n");
+        let args = vec!["summary".to_string()];
+        let options = parse_options(&args).unwrap();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        execute(&options, &scratch.0, 1_800_000_000, &mut out, &mut err).unwrap();
+        let out = String::from_utf8(out).unwrap();
+        assert!(
+            out.contains("  shell    1 of 800+ lines; largest: ci 800\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_shallow_clone_still_warns_on_shell_and_skips_the_ratchet() {
+        let source = shell_repository("shell-shallow-source", "[size]\nshell_dir_lines = 800\n");
+        let clone = Scratch::new("shell-shallow-clone");
+        let url = format!("file://{}", source.0.display());
+        git(&clone.0, &["clone", "-q", "--depth", "1", &url, "."]);
+        let (outcome, out, err) = run_in(&clone.0, &["--tree"]);
+        assert_eq!(outcome.unwrap(), 0);
+        assert!(out.starts_with("warn: shell directory ci:"), "{out}");
+        assert_eq!(err.lines().count(), 1, "{err}");
     }
 
     #[test]
