@@ -120,9 +120,7 @@ pub(super) fn is_shell_production_path(path: &str) -> bool {
         .strip_suffix(".sh")
         .or_else(|| base.strip_suffix(".bash"))
         .unwrap_or(base);
-    !((base.starts_with("test-") && base.ends_with(".sh"))
-        || stem.ends_with("_test")
-        || stem.ends_with(".test"))
+    !(base.starts_with("test-") || stem.ends_with("_test") || stem.ends_with(".test"))
 }
 
 /// Whether a shell file is production given its first lines too.
@@ -288,6 +286,7 @@ mod tests {
             ".next/a.sh",
             "public/a.sh",
             "scripts/test-run.sh",
+            "scripts/test-run.bash",
             "scripts/run_test.sh",
             "scripts/run.test.sh",
         ] {
@@ -298,7 +297,6 @@ mod tests {
             "scripts/testing.sh",
             "scripts/tester.bash",
             "a.sh",
-            "scripts/test-run.bash",
             "scripts/contest.sh",
         ] {
             assert!(is_shell_production_path(path), "{path}");

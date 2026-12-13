@@ -46,7 +46,7 @@ Checks the size signals of the `[size]` section of greenspotter.toml
           at or over `shell_dir_lines`, then the functions over
           `function_lines` at HEAD (omitted, with one line on stderr, when
           ast-grep is not installed)
-  summary at most four lines of at most 80 columns on the committed tree
+  summary at most five lines of at most 80 columns on the committed tree
           (`greenspotter.size-summary/1`, docs/formats.md): the files over
           the ceiling, the growing ones, the package groups, the shell
           directories; a part that cannot be read or is empty is left out;
@@ -249,7 +249,7 @@ fn execute_with(
 }
 
 /// What the ratchet's skip diagnostic calls the signal.
-pub(super) const RATCHET: &str = "the file-over-ceiling ratchet";
+pub(super) const RATCHET: &str = "the size ratchets (files over the ceiling, shell directories)";
 /// What growth's skip diagnostic calls the signal.
 pub(super) const GROWTH: &str = "growth";
 
@@ -361,7 +361,7 @@ fn short(commit: &str) -> &str {
     &commit[..commit.len().min(12)]
 }
 
-/// What the shell-directory signal is called in a file-ratchet skip line.
+/// The config key the shell-directory warning names on its second line.
 const SHELL_KEY: &str = "shell_dir_lines";
 
 /// The warn lines for the shell directories at or over the mark, each a
@@ -420,7 +420,7 @@ fn ratchet(
     }
     if head.shell_dirs.len() > before.shell_dirs.len() {
         let mut text = format!(
-            "shell directories over {} lines: {} at HEAD, {} at the merge-base ({}): the count rose\n",
+            "shell directories at or over {} lines: {} at HEAD, {} at the merge-base ({}): the count rose\n",
             size.shell_dir_lines,
             head.shell_dirs.len(),
             before.shell_dirs.len(),
@@ -477,7 +477,7 @@ fn count(
         }
     }
     text.push_str(&format!(
-        "shell directories over {}: {}\n",
+        "shell directories at or over {}: {}\n",
         size.shell_dir_lines,
         head.shell_dirs.len()
     ));
@@ -875,7 +875,10 @@ mod tests {
             out.starts_with("production files: 1\nover 10: 0\n"),
             "{out}"
         );
-        assert!(out.contains("shell directories over 5000: 0\n"), "{out}");
+        assert!(
+            out.contains("shell directories at or over 5000: 0\n"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -953,7 +956,10 @@ mod tests {
         git(&scratch.0, &["add", "-A"]);
         git(&scratch.0, &["commit", "-q", "-m", "chore: shell"]);
         let (_, out, _) = run_in(&scratch.0, &["count"]);
-        assert!(out.contains("shell directories over 10: 0\n"), "{out}");
+        assert!(
+            out.contains("shell directories at or over 10: 0\n"),
+            "{out}"
+        );
     }
 
     #[test]
