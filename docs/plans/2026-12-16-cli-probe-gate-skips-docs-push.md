@@ -17,5 +17,13 @@ as `greenspotter-size-tree` does. The timeout stays.
 - greenspotter: backend, unix
 
 ## Phases
-1. Change the row in `greengate.pack` and the repo's `greengate.conf`; add a CHANGELOG line.
-2. Verify the rows read the same glob; run the pre-push gates.
+1. Change the row in `greengate.pack` and add a CHANGELOG line. This repository's
+   own `greengate.conf` row is left to the person: a commit that changes it is
+   refused until `greengate trust` accepts it.
+2. Verify: `greengate.pack` line 4 selects the same glob as the `greenspotter-size-tree`
+   row (checked by reading both); the commit gates passed (25 checks).
+
+## Verification
+- Input: `grep cli-probe greengate.pack`. Expected: glob equal to size-tree's.
+  Actual: `*.rs,*.ts,*.tsx,*.go,*.py,greenspotter.toml+greenspotter.toml`, equal.
+- `greengate.conf:17` keeps the old selector until the person trusts a change.
