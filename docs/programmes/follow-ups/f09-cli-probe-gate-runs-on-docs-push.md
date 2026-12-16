@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["greenspotter"]
 +++
@@ -32,3 +32,7 @@ the gate select only pushes that touch code, as `greenspotter-size-tree` does
   belong on a docs push.
 
 ## Resolution
+
+gist: the `greenspotter-cli-probe` pack row selects `*.rs,*.ts,*.tsx,*.go,*.py,greenspotter.toml+greenspotter.toml`, so a docs-only push skips it; `BUILD_DEADLINE` unchanged.
+
+`greengate.pack` line 4 now carries the globs of the programs a probe could build, as `greenspotter-size-tree` does; consumers pick it up on their next pack update. This repository's own `greengate.conf` line 17 holds the same row with the old selector: changing it needs `greengate trust` (the commit gate refuses an untrusted conf change), which only the person gives, so it is left for them to change and trust.
