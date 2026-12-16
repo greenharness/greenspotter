@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The `greenspotter-cli-probe` pre-push row of `greengate.pack` now selects only pushes that touch `*.rs,*.ts,*.tsx,*.go,*.py` or `greenspotter.toml`, like `greenspotter-size-tree`; a docs-only push no longer builds the probed programs. Consumers pick it up on their next pack update. `BUILD_DEADLINE` is unchanged.
+
 ## v0.23.1
 
 - Release only: v0.23.0 was tagged with `npm/eslint-config` still at 0.22.1, so the release check refused it and nothing was published. The npm package now carries the same version as the crate. The shell-directory signal below is v0.23.0's change, first published here.
