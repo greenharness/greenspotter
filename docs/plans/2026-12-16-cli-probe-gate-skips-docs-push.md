@@ -14,7 +14,7 @@ runs on every push (a docs-only push built a debug binary and passed the 600 s
 as `greenspotter-size-tree` does. The timeout stays.
 
 ## Code review
-- greenspotter: backend, unix
+- greenspotter: none — a one-line pack glob and a changelog line, no code
 
 ## Phases
 1. Change the row in `greengate.pack` and add a CHANGELOG line. This repository's
