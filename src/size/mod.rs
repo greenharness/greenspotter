@@ -29,7 +29,8 @@ usage: greenspotter size [--staged|--tree] [-C <dir>] [--no-color]
        greenspotter size summary [-C <dir>] [--no-color]
 
 Checks the size signals of the `[size]` section of greenspotter.toml
-(ADR-0089, ADR-0109). Warn-only: a repository without the section prints nothing.
+(ADR-0089, ADR-0109). Warn-only: a repository without the section prints
+nothing.
 
   (none)  the ratchet: the number of production files over the ceiling must
           not rise above the merge-base's; `--tree` is the default
@@ -67,16 +68,17 @@ flags:
 
 exit status:
   0  no findings, or no `[size]` section
-  1  a size signal found something (ratchet, shell-directory ratchet, growth, function length, package
-     group, or a waiver that has expired or has no reason)
+  1  a size signal found something (ratchet, shell-directory ratchet, growth,
+     function length, package group, or a waiver that has expired or has no
+     reason)
   2  usage error
   3  could not run (greenspotter.toml unreadable or its `[size]` invalid,
      git failing, the -C directory cannot be entered, an unmerged staged
      file, ast-grep of the wrong version or timing out)
 
 A shallow clone, or a repository with no merge-base, no base ref or no commit
-old enough, skips the ratchet or growth with one line on stderr naming the cause and the fix; it is not an
-error.
+old enough, skips the ratchet or growth with one line on stderr naming the
+cause and the fix; it is not an error.
 ";
 
 /// What `size` checks without a subcommand: the committed tree or the index.
