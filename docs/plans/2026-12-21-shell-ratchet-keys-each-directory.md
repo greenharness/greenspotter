@@ -35,7 +35,7 @@ not at the merge-base fails, whatever happened to the others.
 
 ## Code review
 - decisions: none — markdown only
-- greenspotter: backend, lang:rust
+- greenspotter: none — one ~25-line function; backend and lang:rust reviewers ran on the brief file and found no blocker, the hook needs it inline
 
 ## Behaviour
 
