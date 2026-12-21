@@ -22,3 +22,6 @@ and a test holds it.
 ## Verification
 
 `cargo test --test cli`; `cargo run -q -- size --help | awk 'length>80'` empty.
+
+Observed: `cargo test --test cli` passes, including
+`size_help_has_no_line_over_80_columns`; the awk check printed nothing.
