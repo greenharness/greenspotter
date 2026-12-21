@@ -107,10 +107,30 @@ fn ruling_record_check_exits_0_1_2_and_3_and_has_its_help() {
 }
 
 #[test]
-fn size_help_has_no_line_over_80_columns() {
-    let out = greenspotter(&["size", "--help"]);
-    assert!(out.status.success());
-    let help = String::from_utf8_lossy(&out.stdout).into_owned();
-    let wide: Vec<&str> = help.lines().filter(|l| l.chars().count() > 80).collect();
-    assert!(wide.is_empty(), "lines over 80 columns: {wide:#?}");
+fn every_help_text_has_no_line_over_80_columns() {
+    let commands = [
+        "",
+        "coverage",
+        "check",
+        "candidates",
+        "ruling-record",
+        "learn",
+        "sync",
+        "layers",
+        "size",
+        "cli-probe",
+    ];
+    for command in commands {
+        let args: Vec<&str> = if command.is_empty() {
+            vec!["--help"]
+        } else {
+            vec![command, "--help"]
+        };
+        let out = greenspotter(&args);
+        assert_eq!(out.status.code(), Some(0), "{args:?}");
+        let help = String::from_utf8_lossy(&out.stdout);
+        assert!(help.starts_with("usage: greenspotter"), "{args:?}: {help}");
+        let wide: Vec<&str> = help.lines().filter(|l| l.chars().count() > 80).collect();
+        assert!(wide.is_empty(), "{args:?} lines over 80 columns: {wide:#?}");
+    }
 }
