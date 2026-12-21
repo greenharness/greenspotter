@@ -105,3 +105,12 @@ fn ruling_record_check_exits_0_1_2_and_3_and_has_its_help() {
     );
     std::fs::remove_dir_all(&directory).ok(); // a leftover temp dir fails nothing
 }
+
+#[test]
+fn size_help_has_no_line_over_80_columns() {
+    let out = greenspotter(&["size", "--help"]);
+    assert!(out.status.success());
+    let help = String::from_utf8_lossy(&out.stdout).into_owned();
+    let wide: Vec<&str> = help.lines().filter(|l| l.chars().count() > 80).collect();
+    assert!(wide.is_empty(), "lines over 80 columns: {wide:#?}");
+}
