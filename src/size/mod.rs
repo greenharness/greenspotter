@@ -55,8 +55,8 @@ nothing.
 
 Shell (ADR-0109): production `*.sh` and `*.bash` non-blank lines are counted
 per directory, apart from the language signals. On the committed tree a
-directory at or over `shell_dir_lines` (default 800) is a `warn:` line, and the
-number of such directories may not rise above the merge-base's (exit 1). The
+directory at or over `shell_dir_lines` (default 800) is a `warn:` line, and a
+directory at or over it that was not at the merge-base fails (exit 1). The
 signal is tree-only: `--staged` prints nothing for shell.
 
 flags:
@@ -383,8 +383,9 @@ fn shell_warnings(size: &SizeConfig, dirs: &[(String, usize)]) -> String {
     text
 }
 
-/// Returns how many ratchets rose: the file count and the shell-directory
-/// count are each one finding.
+/// Returns how many ratchets rose: the file count, and the shell directories
+/// newly at or over the mark (keyed by path, so a swap is caught), are each one
+/// finding.
 fn ratchet(
     size: &SizeConfig,
     root: &Path,
@@ -420,18 +421,25 @@ fn ratchet(
         write_all(out, &text)?;
         rose += 1;
     }
-    if head.shell_dirs.len() > before.shell_dirs.len() {
+    let was: std::collections::HashSet<&str> = before
+        .shell_dirs
+        .iter()
+        .map(|(path, _)| path.as_str())
+        .collect();
+    let newly: Vec<&(String, usize)> = head
+        .shell_dirs
+        .iter()
+        .filter(|(path, _)| !was.contains(path.as_str()))
+        .collect();
+    if !newly.is_empty() {
         let mut text = format!(
-            "shell directories at or over {} lines: {} at HEAD, {} at the merge-base ({}): the count rose\n",
+            "shell directories newly at or over {} lines (merge-base {}): {}\n",
             size.shell_dir_lines,
-            head.shell_dirs.len(),
-            before.shell_dirs.len(),
-            short(&base)
+            short(&base),
+            newly.len()
         );
-        for (directory, lines) in &head.shell_dirs {
-            if !before.shell_dirs.iter().any(|(was, _)| was == directory) {
-                text.push_str(&format!("  {directory} {lines} lines\n"));
-            }
+        for (directory, lines) in newly {
+            text.push_str(&format!("  {directory} {lines} lines\n"));
         }
         write_all(out, &text)?;
         rose += 1;
@@ -903,9 +911,39 @@ mod tests {
         git(&scratch.0, &["commit", "-q", "-m", "chore: second"]);
         let (outcome, out, _) = run_in(&scratch.0, &["--tree"]);
         assert_eq!(outcome.unwrap(), 1);
-        assert!(out.contains("2 at HEAD, 1 at the merge-base"), "{out}");
+        assert!(out.contains("newly at or over 800 lines"), "{out}");
         assert!(out.contains("  ops 800 lines\n"), "{out}");
         assert!(!out.contains("  ci 800 lines"), "{out}");
+    }
+
+    #[test]
+    fn a_swap_of_shell_directories_fails_the_ratchet() {
+        let scratch = shell_repository("shell-swap", "[size]\nshell_dir_lines = 800\n");
+        write(&scratch.0, "ci/run.sh", &shell_lines(799));
+        write(&scratch.0, "ops/a.sh", &shell_lines(800));
+        git(&scratch.0, &["add", "-A"]);
+        git(&scratch.0, &["commit", "-q", "-m", "chore: swap"]);
+        let (outcome, out, _) = run_in(&scratch.0, &["--tree"]);
+        assert_eq!(outcome.unwrap(), 1);
+        assert!(out.contains("newly at or over 800 lines"), "{out}");
+        assert!(out.contains("  ops 800 lines\n"), "{out}");
+        assert!(!out.contains("  ci "), "{out}");
+    }
+
+    #[test]
+    fn a_drop_or_growth_of_an_over_directory_passes_the_ratchet() {
+        let scratch = shell_repository("shell-drop", "[size]\nshell_dir_lines = 800\n");
+        write(&scratch.0, "ci/more.sh", &shell_lines(100));
+        git(&scratch.0, &["add", "-A"]);
+        git(&scratch.0, &["commit", "-q", "-m", "chore: grow"]);
+        let (outcome, out, _) = run_in(&scratch.0, &["--tree"]);
+        assert_eq!(outcome.unwrap(), 0, "{out}");
+        write(&scratch.0, "ci/run.sh", &shell_lines(10));
+        write(&scratch.0, "ci/more.sh", &shell_lines(10));
+        git(&scratch.0, &["add", "-A"]);
+        git(&scratch.0, &["commit", "-q", "-m", "chore: drop"]);
+        let (outcome, out, _) = run_in(&scratch.0, &["--tree"]);
+        assert_eq!(outcome.unwrap(), 0, "{out}");
     }
 
     #[test]

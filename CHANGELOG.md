@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The shell-directory ratchet keys each directory by path: a directory newly at or over `shell_dir_lines` fails, so a swap that leaves the count unchanged is caught (ADR-0121).
+
 ## v0.23.1
 
 - Release only: v0.23.0 was tagged with `npm/eslint-config` still at 0.22.1, so the release check refused it and nothing was published. The npm package now carries the same version as the crate. The shell-directory signal below is v0.23.0's change, first published here.
