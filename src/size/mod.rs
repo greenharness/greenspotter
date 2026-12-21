@@ -927,7 +927,7 @@ mod tests {
         assert_eq!(outcome.unwrap(), 1);
         assert!(out.contains("newly at or over 800 lines"), "{out}");
         assert!(out.contains("  ops 800 lines\n"), "{out}");
-        assert!(!out.contains("  ci 8"), "{out}");
+        assert!(!out.contains("  ci "), "{out}");
     }
 
     #[test]

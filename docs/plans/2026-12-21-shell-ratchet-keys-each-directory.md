@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f314-greenspotter-shell-ratchet-misses-swap
 ticket: decisions:follow-ups/f314-greenspotter-shell-ratchet-misses-swap
 repos: [decisions, greenspotter]
@@ -51,13 +51,13 @@ not at the merge-base fails, whatever happened to the others.
 
 ## Phases
 
-- [ ] Phase 1 — `docs/adr/0121-shell-ratchet-keys-each-directory.md`, `docs/principles/code-size.md`: ADR-0121 replaces ADR-0109 on `code.size-signals`, the clause
+- [x] Phase 1 — `docs/adr/0121-shell-ratchet-keys-each-directory.md`, `docs/principles/code-size.md`: ADR-0121 replaces ADR-0109 on `code.size-signals`, the clause
   "count ratchet per repository" becoming a ratchet per directory;
   `docs/principles/code-size.md` and HEADS regenerated. (decisions PR)
-- [ ] Phase 2 — `src/size/mod.rs`, `docs/formats.md`, `CHANGELOG.md`: greenspotter `src/size/mod.rs` ratchet by path, tests: swap
+- [x] Phase 2 — `src/size/mod.rs`, `CHANGELOG.md`: greenspotter `src/size/mod.rs` ratchet by path, tests: swap
   (two-commit fixture, only the new directory printed), drop, growth of an
   already-over directory, a new crossing with none dropping, the merge-base
-  paths in a set; `--help`, CHANGELOG, `docs/formats.md`. (greenspotter PR)
+  paths in a set; `--help`, CHANGELOG (`docs/formats.md` has no shell-ratchet text). (greenspotter PR)
 
 ## Decision log
 
@@ -72,3 +72,4 @@ Phase 2: `cargo test` with a swap test (red on main for the swap and new-crossin
 `greentopo resolve code.size-signals` answers ADR-0121.
 
 <!-- panel: repos=decisions,greenspotter -->
+
