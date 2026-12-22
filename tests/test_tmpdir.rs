@@ -85,27 +85,24 @@ fn nothing_stays_however_the_binary_ends() {
 #[test]
 fn a_directory_that_stays_fails_a_passing_run() {
     let (root, binary) = scratch("stays");
-    // `rm` that removes nothing, and `sleep` that does not wait.
-    let path = root.with_file_name("path");
-    std::fs::create_dir_all(&path).expect("path");
-    let real = ["/usr/bin/true", "/bin/true"];
-    let real = real.iter().find(|p| Path::new(p).exists()).expect("true");
-    for tool in ["rm", "sleep"] {
-        symlink(real, path.join(tool)).expect("link");
+    // A PATH with the script's other tools, but no `rm`, and no `sleep` to
+    // wait for.
+    let tools = root.with_file_name("tools");
+    std::fs::create_dir_all(&tools).expect("tools");
+    let path = std::env::var_os("PATH").expect("PATH");
+    for tool in ["uname", "cksum", "cut", "mkdir", "find", "head"] {
+        let real = std::env::split_paths(&path)
+            .map(|dir| dir.join(tool))
+            .find(|file| file.is_file())
+            .expect(tool);
+        symlink(real, tools.join(tool)).expect("link");
     }
     for (end, status) in [(0, 1), (101, 101)] {
         let out = Command::new(script())
             .arg(&binary)
             .args(["-c", &format!("echo x > \"$TMPDIR/left\"; exit {end}")])
             .env("TMPDIR", &root)
-            .env(
-                "PATH",
-                format!(
-                    "{}:{}",
-                    path.display(),
-                    std::env::var("PATH").expect("PATH")
-                ),
-            )
+            .env("PATH", &tools)
             .output()
             .expect("run the script");
         let said = String::from_utf8_lossy(&out.stderr);

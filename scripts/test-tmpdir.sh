@@ -9,6 +9,10 @@
 #
 # usage: test-tmpdir.sh <binary> [args...]
 
+if [ $# -eq 0 ]; then
+    echo 'usage: test-tmpdir.sh <binary> [args...]' >&2
+    exit 2
+fi
 case $1 in
     */deps/* | */rustdoctest*) ;;
     *) exec "$@" ;; # `cargo run`: not a test
@@ -28,15 +32,16 @@ esac
 host=$(($(uname -n | cksum | cut -d' ' -f1) % 100000))
 own=$root/c$host.$$
 
-# Removes $1, whatever its permissions. Retried: a process the test left
-# running may still be writing there.
+# remove <dir> <pause>...: one try per pause, whatever the permissions inside.
 remove() {
-    for pause in 0 0.2 1 3; do
+    dir=$1
+    shift
+    for pause; do
         sleep "$pause"
-        rm -rf "$1" 2> /dev/null
-        [ -e "$1" ] || return 0
-        [ "$pause" != 0.2 ] || echo "test-tmpdir: still removing $1" >&2
-        chmod -R u+rwx "$1" 2> /dev/null
+        rm -rf "$dir" 2> /dev/null
+        [ -e "$dir" ] || return 0
+        [ "$pause" != 0.2 ] || echo "test-tmpdir: still removing $dir" >&2
+        chmod -R u+rwx "$dir" 2> /dev/null
     done
     return 1
 }
@@ -48,21 +53,23 @@ for old in "$root/c$host".*; do
     # Only when the kernel says the pid is gone: a sandbox answers "not
     # permitted" for a live one.
     case $(LC_ALL=C kill -0 "$pid" 2>&1) in
-        *'o such process'*) remove "$old" || echo "test-tmpdir: cannot remove $old, left by a killed run" >&2 ;;
+        *'o such process'*) remove "$old" 0 0 || echo "test-tmpdir: cannot remove $old, left by a killed run" >&2 ;;
     esac
 done
 
-if ! { remove "$own" && mkdir -m 700 "$own"; }; then
+if ! { remove "$own" 0 0 && mkdir -m 700 "$own"; }; then
     echo "test-tmpdir: cannot create $own; check that $root exists and is writable" >&2
     exit 1
 fi
 
-# A signal sent to the group ends the binary; this script stays to clean up.
+# A signal sent to the process group ends the binary, and this script stays to
+# clean up. One sent to this script alone is not passed on.
 trap : HUP INT TERM
 TMPDIR=$own "$@"
 rc=$?
 
-if ! remove "$own"; then
+# Retried: a process the tests left running may still be writing there.
+if ! remove "$own" 0 0.2 1 3; then
     echo "test-tmpdir: the tests exited $rc, but $own cannot be removed." >&2
     echo "test-tmpdir: \`lsof +D $own\` shows what holds it. It contains:" >&2
     find "$own" 2> /dev/null | head -n 10 >&2
