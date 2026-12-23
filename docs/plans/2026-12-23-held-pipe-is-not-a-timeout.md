@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/social-crown-a-build-holding-its-pipes-open-reads-as-timed-ou
 repos: [greenspotter]
 adrs: []
@@ -11,7 +11,7 @@ plan-id: p-01MAHFMWCV7K4TE774VTK4HHJ0
 ## Review panel
 
 👉 **Decide:** none — an exited program with a held pipe gets its own ending (decided-by: agent).
-📍 greenspotter · 1 phase · next: implement. Panel: backend, lang:rust, tui, unix (sonnet), codex.
+📍 greenspotter · Phase 1 done · next: merge. Panel: backend, lang:rust, tui, unix (sonnet), codex.
 **Changed by review:** partial stderr is kept; one shared pipe end; a writing holder cannot extend the wait.
 **Verdicts:** 4 approve-with-changes round 1, 1 approve at round 2; 6 carried; words 440 → final (see diff).
 
@@ -74,53 +74,51 @@ The map has no `## Goal anchor`.
 
 ## Phases
 
-- [ ] Phase 1 — tell the two endings apart and say which: `src/process.rs`,
+- [x] Phase 1 — tell the two endings apart and say which: `src/process.rs`,
   `src/cli_probe.rs`, `src/size/mod.rs`, `src/greentopo.rs`, `tests/cli_probe.rs`,
-  `docs/formats.md`, `CHANGELOG.md`
+  `docs/formats.md`, `README.md`, `CHANGELOG.md`
 
 ## Decision log
 
 - 2026-12-23 — a new `PipeHeld` ending, not a flag on `TimedOut`, so every
   `match` must answer it (decided-by: agent, ADR-0080).
 
-## Handoff
-
-2026-12-23 stopped for a Mac restart, asked by the person.
-
-- Phase 1 is written but NOT verified and NOT committed: it is staged in the
-  worktree `greenspotter-wt-social-crown` (7 files). The commit was stopped
-  while clippy queued for a host slot. A copy is relais run
-  `run-6634cc424c59f-18188` (`candidate-latest.patch` under
-  `~/.local/state/relais/runs/`).
-- Before committing, in `tests/cli_probe.rs` replace `yes >&2 & exit 0` with a
-  slow endless writer (`while :; do echo x >&2; sleep 0.1; done & exit 0`):
-  `yes` makes the probe buffer a very large amount of stderr.
-- Leftovers to file at the end: a byte cap on retained stderr; a bounded
-  `child.wait()` after the kill in `src/process.rs`.
-- The first worker hit its 20 min wall time. Verify run
-  `run-6634d0d3b8f6c-16293` was cancelled while queued for a host slot: no
-  check has passed on the candidate.
-- Next: commit the staged files, run fmt, clippy and `cargo test`; then worktree-task F2 to F9
-  (verification rows, ticket Resolution, implementation review with backend,
-  lang:rust and unix, land, merge).
-
 ## Verification
 
-- Phase 1: a build `sh -c 'echo boom >&2; sleep 5 & exit 0'` with a 1 s limit
-  → exit 3, the held-output message with the entry, `boom`, no
-  `build_timeout_seconds`, well under 5 s; with `exit 7` it says `failed` →
-  pending
-- Phase 1: a build `sh -c 'yes >&2 & exit 0'` with a 1 s limit → exit 3, the
-  held-output message, well under 5 s → pending
-- Phase 1: the existing test of a build past its limit still gets "did not
-  finish" → pending
+Observed on 2026-12-23 (macOS): `cargo test --locked` passed, no failure, at a
+load average between 20 and 45; fmt and clippy clean. By hand, the debug binary
+on a scratch `greenspotter.toml` with a 3 s limit.
+
+- Phase 1: a build `echo boom >&2; sleep 60 & exit 0` with a 5 s limit → exit 3,
+  the held-output message with the entry, `boom`, no `build_timeout_seconds`,
+  under 30 s; with `exit 7` it says `failed` → both tests pass; by hand
+  (`sleep 21`), exit 3 after 3 s for each, with that text
+- Phase 1: a build whose holder writes a line every 0.1 s without end, 5 s limit
+  → exit 3, the held-output message, under 30 s → test passes
+- Phase 1: a build past its limit still gets "did not finish" → the existing test
+  passes; by hand (`sleep 21`), exit 3 after 3 s, naming `build_timeout_seconds`
 - Phase 1: unit tests without sleeping: the shared pipe end (early exit → the
-  limit; exit at or past it → exit + 1 s); `exit_one_means_no` on `PipeHeld`;
-  the check message → pending
+  limit; exit near, at or past it → exit + 1 s); `exit_one_means_no` on
+  `PipeHeld`; the check message → pass
 - Phase 1: the `src/greentopo.rs` held-pipe test (`process::run`) gets the
-  held-output message → pending
+  held-output message → passes
+- Phase 1: a `cli-probe` check whose program leaves `sleep 21` running → by hand,
+  exit 3 after 10 s, "`./demo -h` exited (exit status: 0), but a process it
+  started still held its output open after 10 s; redirect that process's output …"
+
+## Implementation review
+
+- implementation-review: approve-with-changes, then Delta approve-with-changes, plan edits only, made here (103k + 44k tokens, 46 s + 48 s).
+- backend: approve-with-changes, then approve; test limits widened, two `holds-until:` comments (73k + 26k, 59 s + 18 s).
+- lang:rust: approve-with-changes, then approve; two comments corrected (67k + 21k, 45 s + 13 s).
+- unix: approve-with-changes, then approve; README exit 3 line (57k + 21k, 36 s + 12 s).
 
 ## Outcome
+
+A held pipe has its own ending and message; a build past its limit reads as
+before. Two limits older than this change stay, each with a `holds-until:`
+comment in `src/process.rs`: no byte cap on retained output, and an unbounded
+`child.wait()` after the kill.
 
 ## Full reviews (reference)
 
