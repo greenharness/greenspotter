@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/ashen-fabric-layers-summary-prints-an-empty-layers-line
 repos: [greenspotter]
 adrs: []
@@ -47,7 +47,7 @@ The `greenspotter.layers-summary/1` token stays: the output is a subset of the s
 - With layers: byte-identical to today.
 
 ## Phases
-- [ ] Phase 1: omit both when `contract.layers` is empty in `src/layers.rs`; add tests to
+- [x] Phase 1: omit both when `contract.layers` is empty in `src/layers.rs`; add tests to
   `tests/layers.rs` (exact `summary` stdout for no layers with `only_in`, and for cycles only;
   `explain` without layers lacks `layers, inner first`; `explain_prints_every_layer_and_only_in_entry`
   also asserts that heading); in `docs/formats.md`, describe the `summary` lines by label, not position
@@ -56,11 +56,16 @@ The `greenspotter.layers-summary/1` token stays: the output is a subset of the s
 ## Verification
 | check | expected | observed |
 |---|---|---|
-| `cargo test --test layers` | passes, new tests included | |
-| built binary, `layers summary` on an `only_in` + `cycles` contract | exactly 3 lines: header, `only in`, `detail` | |
-| built binary, `layers summary` on a cycles-only contract | exactly 2 lines: header, `detail` | |
-| built binary, `layers explain` on an `only_in` + `cycles` contract | no `layers, inner first` line; the `only in` block follows the header | |
-| built binary, `summary` and `explain` on a contract with layers, diffed against the `origin/main` build | no difference | |
-| `cargo clippy --all-targets -- -D warnings` | clean | |
+| `cargo test --test layers` | passes, new tests included | exit 0 on the fix tree |
+| built binary, `layers summary` on an `only_in` + `cycles` contract | exactly 3 lines: header, `only in`, `detail` | `only_in` rusqlite `src/db/**` + cycles: those 3 lines, exit 0 (base printed an empty `layers` line) |
+| built binary, `layers summary` on a cycles-only contract | exactly 2 lines: header, `detail` | those 2 lines, exit 0 (base printed an empty `layers` line) |
+| built binary, `layers explain` on an `only_in` + `cycles` contract | no `layers, inner first` line; the `only in` block follows the header | header, `only in (greenspotter.toml:1)` block, `cycles   on`; no heading |
+| built binary, `summary` and `explain` on a contract with layers, diffed against the `origin/main` build | no difference | one layer `core` + `only_in`, against base 6556b5a: both outputs identical |
+| `cargo clippy --all-targets -- -D warnings` | clean | exit 0 on the fix tree |
+
+## Implementation review
+- implementation-review: approve-with-changes (stale comment, empty results, open phase), fixed; delta approve. 88k+30k, 49 s.
+- backend: approve, no findings. 50k, 31 s.
+- lang:rust: approve; deliberate: single-line `NO_LAYERS` literal, style only. 44k, 14 s.
 
 <!-- panel: repos=greenspotter reviewers=backend,lang:rust,tui,unix body-sha=7cdebacc898a -->
