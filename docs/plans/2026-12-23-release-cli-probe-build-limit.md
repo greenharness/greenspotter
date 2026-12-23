@@ -91,7 +91,8 @@ merge.
 
 - 2026-12-23, later: Phase 1 done (greenspotter#112, v0.24.0 released, every
   job `success`; two macOS builds needed one rerun each, never started). Phase 2:
-  relais sets 1800 and pins 0.24.0; three cold runs exit 0 in 212, 209 and 174 s,
+  relais sets 1800 and pins 0.24.0 (relais#1327; departs from the pin non-goal:
+  `make lint-tools` requires the exact version, so the host upgrade broke local lint); three cold runs exit 0 in 212, 209 and 174 s,
   none at load 24 or more at both ends, so Phase 3 waits (ticket `## Handoff`).
 
 ## Verification
