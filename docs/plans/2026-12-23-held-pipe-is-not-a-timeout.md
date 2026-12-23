@@ -87,15 +87,20 @@ The map has no `## Goal anchor`.
 
 2026-12-23 stopped for a Mac restart, asked by the person.
 
-- Phase 1 is written but NOT verified. The candidate is relais run
+- Phase 1 is written but NOT verified and NOT committed: it is staged in the
+  worktree `greenspotter-wt-social-crown` (7 files). The commit was stopped
+  while clippy queued for a host slot. A copy is relais run
   `run-6634cc424c59f-18188` (`candidate-latest.patch` under
-  `~/.local/state/relais/runs/`); look for a `wip(process)` commit on this
-  branch after this one. Without it, `git apply` that patch.
+  `~/.local/state/relais/runs/`).
+- Before committing, in `tests/cli_probe.rs` replace `yes >&2 & exit 0` with a
+  slow endless writer (`while :; do echo x >&2; sleep 0.1; done & exit 0`):
+  `yes` makes the probe buffer a very large amount of stderr.
+- Leftovers to file at the end: a byte cap on retained stderr; a bounded
+  `child.wait()` after the kill in `src/process.rs`.
 - The first worker hit its 20 min wall time. Verify run
   `run-6634d0d3b8f6c-16293` was cancelled while queued for a host slot: no
   check has passed on the candidate.
-- Next: relais `kind: verify` with `candidate {run: run-6634cc424c59f-18188}`,
-  or run fmt, clippy and `cargo test` by hand; then worktree-task F2 to F9
+- Next: commit the staged files, run fmt, clippy and `cargo test`; then worktree-task F2 to F9
   (verification rows, ticket Resolution, implementation review with backend,
   lang:rust and unix, land, merge).
 
