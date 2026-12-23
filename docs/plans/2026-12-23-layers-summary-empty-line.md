@@ -64,7 +64,7 @@ The `greenspotter.layers-summary/1` token stays: the output is a subset of the s
 | `cargo clippy --all-targets -- -D warnings` | clean | exit 0 on the fix tree |
 
 ## Implementation review
-- implementation-review: approve-with-changes (stale comment, empty results, open phase), fixed; delta approve. 88k+30k, 49 s.
+- implementation-review: approve-with-changes (stale comment, empty results, open phase), fixed; delta approve; rebase delta (release note moved) approve. 131k, 57 s.
 - backend: approve, no findings. 50k, 31 s.
 - lang:rust: approve; deliberate: single-line `NO_LAYERS` literal, style only. 44k, 14 s.
 
