@@ -143,10 +143,14 @@ the entry and the value. Before each build, stderr says
 ``cli-probe: building `<name>` (limit <N> s)``. A build past its limit has its
 direct child killed (not its descendants) and the probe exits 3. To stop a
 running probe, signal its process group: a signal to the `greenspotter` process
-alone leaves the build running, with no limit on it. A process the
-build leaves running with its output still open at the limit counts as an
-unfinished build, even if the build command itself has exited; redirect that
-process's output. The gate runner's own limits still apply on top of the key,
+alone leaves the build running, with no limit on it. A build that
+exited while a process it left running still holds its output open at the limit
+(or 1 s after the exit, if later) is not reported as unfinished: the probe exits
+3 with ``the build of `<name>` exited (<status>), but a process it left running
+still held its output open at the <N> s limit; redirect that process's output
+and stop the one still running (cli.programs entry <i> in <file>)``, then the
+end of the build's stderr; after a non-zero status it says ``failed
+(<status>), and``. The gate runner's own limits still apply on top of the key,
 and the key does not change them. A greenspotter without the key ignores it and
 keeps 600 s.
 

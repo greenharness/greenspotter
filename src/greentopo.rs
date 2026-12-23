@@ -67,11 +67,15 @@ mod tests {
         let answer = run(
             program.to_str().expect("utf-8 path"),
             Path::new("."),
-            Duration::from_millis(300),
+            Duration::from_secs(2),
         );
-        assert!(answer.is_err_and(|why| why.contains("did not answer within 300 ms")));
+        let why = answer.expect_err("the pipe is held");
         assert!(
-            started.elapsed() < Duration::from_secs(3),
+            why.contains("exited (exit status: 0), but a process it started still held its output"),
+            "{why}"
+        );
+        assert!(
+            started.elapsed() < Duration::from_millis(4500),
             "{:?}",
             started.elapsed()
         );
