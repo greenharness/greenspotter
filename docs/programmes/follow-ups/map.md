@@ -35,6 +35,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-23: filed [f10](f10-cli-probe-build-limit.md) (the `cli-probe` build's fixed 600 s limit fails on a loaded host), from relais fleet-orchestrator t62's answer.
 
+2026-12-23: f10 closed by greenspotter#105; filed [lofty-river](lofty-river-release-the-cli-probe-build-limit-and-set-it-in.md), [social-crown](social-crown-a-build-holding-its-pipes-open-reads-as-timed-ou.md) and [gentle-charm](gentle-charm-a-signalled-cli-probe-leaves-its-build-running.md) from its leftovers.
+
 ## Not yet specified
 
 ## Out of scope
