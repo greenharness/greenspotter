@@ -78,6 +78,16 @@ key, so the pin stays.
 Phase 3 writes the Resolution, `status = "closed"` and the `gist:` line; PR,
 merge.
 
+## Handoff
+
+2026-12-23: stopped for a Mac restart (asked by a peer session on the person's behalf).
+
+- Done: plan and review panel; version bump to 0.24.0 committed (5c35192; commit gate passed, its clippy queued 48 min).
+- Not done: no PR, no dry run, no tag, no release. The release has reached no step on origin.
+- Local `cargo test` did not run (no host slot); CI covers it.
+- relais worktree `../relais-wt-lofty-river` exists on the same branch name, with no commits.
+- Next: land this branch, open the PR, then Phase 1 from "merge on green", applying the carried findings in the reviews sidecar.
+
 ## Verification
 
 | input | expected |
