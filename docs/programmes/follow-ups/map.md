@@ -41,6 +41,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-23: the serde bump to 1.0.230 closed by greenspotter#107 (`Cargo.lock` only; the yanked warnings are gone). Filed [great-cymbal](great-cymbal-size-tests-fail-on-git-timeouts-under-host-load.md) (two size tests failed on `git` timeouts at load average 570) and [tough-puzzle](tough-puzzle-rerun-the-byte-identical-output-check-on-current.md) (the byte comparison ran before the rebase and was not repeated), from its leftovers.
 
+2026-12-23: social-crown closed by greenspotter#114: a program that exits while a descendant holds its output open is `PipeHeld`, with its own message for `cli-probe` builds, checks and `size`; exit statuses unchanged. Filed [bony-gazebo](bony-gazebo-cap-the-bytes-a-program-s-output-keeps-in-proces.md) (cap the bytes a program's output keeps in `src/process.rs`) and [hardy-ibis](hardy-ibis-bound-the-child-wait-after-the-kill-in-process-r.md) (bound the `child.wait()` after the kill), both `holds-until:` markers that predate the change, from its leftovers.
+
 ## Not yet specified
 
 ## Out of scope
