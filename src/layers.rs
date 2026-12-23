@@ -42,8 +42,8 @@ exit status:
 const WIDTH: usize = 80;
 const LAYERS_PREFIX: &str = "  layers   ";
 const ONLY_IN_PREFIX: &str = "  only in  ";
-/// The most columns the `only_in` imports take on line 3, so the paths keep
-/// a share of it.
+/// The most columns the `only_in` imports take on the `only in` line, so the
+/// paths keep a share of it.
 const IMPORTS_BUDGET: usize = 40;
 
 #[derive(Debug, PartialEq, Eq)]
