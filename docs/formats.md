@@ -141,7 +141,9 @@ program; no file, or no `[cli]` programs, prints
 to 86400, 600 when absent. Any other value exits 3 before any build, naming
 the entry and the value. Before each build, stderr says
 ``cli-probe: building `<name>` (limit <N> s)``. A build past its limit has its
-direct child killed (not its descendants) and the probe exits 3. A process the
+direct child killed (not its descendants) and the probe exits 3. To stop a
+running probe, signal its process group: a signal to the `greenspotter` process
+alone leaves the build running, with no limit on it. A process the
 build leaves running with its output still open at the limit counts as an
 unfinished build, even if the build command itself has exited; redirect that
 process's output. The gate runner's own limits still apply on top of the key,
