@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f10-cli-probe-build-limit
 repos: [greenspotter]
 adrs: []
@@ -78,7 +78,7 @@ Ticket: `greenspotter:follow-ups/f10-cli-probe-build-limit`. The map has no
 
 ## Phases
 
-- [ ] Phase 1 — the key, its validation, the message and the help text
+- [x] Phase 1 — the key, its validation, the message and the help text
   (build limit and exit 3 lines), with tests, docs and the ticket record:
   `src/cli_probe.rs`, `tests/cli_probe.rs`, `docs/formats.md`, `CHANGELOG.md`,
   `docs/programmes/follow-ups/f10-cli-probe-build-limit.md`
@@ -111,5 +111,27 @@ Ticket: `greenspotter:follow-ups/f10-cli-probe-build-limit`. The map has no
 - `greenspotter cli-probe --help` → says `build_timeout_seconds`, default
   600 s, range 1 to 86400, in place of "10 minute limit"; no line over 80
   columns (test).
+
+Observed on 2026-12-23, on the final code tree:
+
+- `cargo test --test cli_probe --test cli --bin greenspotter` → pass (38.9 s);
+  it holds the rejected-value, parsed-limit, 900, three-entry, message and help
+  tests above.
+- Built binary, scratch directory, `sleep 30` build, limit 1 s → exit 3 after
+  1 s, 0 bytes on stdout, stderr `cli-probe: building `slow` (limit 1 s)` then
+  the timeout message naming entry 1 and the key.
+- Pre-commit gates → 27 checks pass on the code commits.
+
+## Implementation review
+
+- implementation-review: approve-with-changes, then two deltas; names, records, docs wording fixed; 146k tokens.
+- backend: approve-with-changes (docs sentence added), Delta approve; 85k tokens, 43 s.
+- lang:rust: approve-with-changes (`{text:?}`, `map_or`), Delta approve; 73k tokens, 31 s.
+- unix: approve; 56k tokens, 25 s. Its SIGTERM and open-pipe notes predate this change.
+
+## Outcome
+
+The key shipped as planned. The relais run hit its wall-time budget while queued
+for host slots; its candidate was complete and was committed by hand.
 
 <!-- panel: repos=greenspotter adds=contract reviewers=backend,lang:rust,tui,unix,architect,po body-sha=f45ed232f9f1 -->
