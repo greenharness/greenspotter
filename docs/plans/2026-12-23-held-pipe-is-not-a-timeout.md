@@ -82,6 +82,8 @@ The map has no `## Goal anchor`.
 
 - 2026-12-23 — a new `PipeHeld` ending, not a flag on `TimedOut`, so every
   `match` must answer it (decided-by: agent, ADR-0080).
+- 2026-12-23 — rebased onto the v0.24.0 release; the note moved from that
+  released section to a new `## Unreleased`.
 
 ## Verification
 
