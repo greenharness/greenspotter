@@ -27,3 +27,6 @@ as `greenspotter-size-tree` does. The timeout stays.
 - Input: `grep cli-probe greengate.pack`. Expected: glob equal to size-tree's.
   Actual: `*.rs,*.ts,*.tsx,*.go,*.py,greenspotter.toml+greenspotter.toml`, equal.
 - `greengate.conf:17` keeps the old selector until the person trusts a change.
+- Scratch repository holding both selectors as `echo` rows (greengate 6.24.0,
+  2026-12-23, rebased branch). A push of `docs/a.md` only: the old row ran, the
+  new one did not. A push of `a.rs`: the new row ran.
