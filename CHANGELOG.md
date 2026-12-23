@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.24.0
 
 - `[[cli.programs]]` in `greenspotter.toml` takes an optional `build_timeout_seconds` (1 to 86400, default 600) that sets how long `greenspotter cli-probe` lets that entry's `build` run; another value exits 3 before any build. Each build is announced on stderr with its limit, and a timed-out build names the key to set.
 - The shell-directory ratchet keys each directory by path: a directory newly at or over `shell_dir_lines` fails, so a swap that leaves the count unchanged is caught (ADR-0121).
