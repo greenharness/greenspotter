@@ -4,6 +4,7 @@
 //! `process`, so stdin is /dev/null and each invocation has one deadline.
 
 use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
 use std::time::Duration;
 
 use greenspotter::config;
@@ -37,8 +38,10 @@ exit status:
   1  a check failed
   2  usage error
   3  the program could not be started, or an invocation timed out, or a
-     build failed or timed out, or greenspotter.toml is unreadable or invalid
-     (such as a `build_timeout_seconds` outside 1 to 86400)
+     build failed or timed out, or an invocation or build exited with its
+     output still held open by a process it started, or greenspotter.toml is
+     unreadable or invalid (such as a `build_timeout_seconds` outside 1 to
+     86400)
 ";
 
 const DEADLINE: Duration = Duration::from_secs(10);
@@ -63,6 +66,8 @@ const CHECKS: [(&[&str], i32); 5] = [
 #[derive(Debug, PartialEq, Eq)]
 enum Observed {
     Exit(i32),
+    /// Exited, but its output was still held open.
+    PipeHeld(ExitStatus),
     TimedOut,
     /// Killed by a signal, so there is no exit code.
     Abnormal(String),
@@ -164,6 +169,13 @@ fn build(declared: &Declared, entry: usize, file: &str, root: &Path) -> Result<(
                 stderr_tail(&stderr)
             )))
         }
+        Ok(process::EndedWithStderr::PipeHeld { status, stderr }) => {
+            Err(Failure::CouldNotRun(format!(
+                "{}{}",
+                held_build_message(&declared.name, status, limit, entry, file),
+                stderr_tail(&stderr)
+            )))
+        }
         Ok(process::EndedWithStderr::TimedOut { stderr }) => Err(Failure::CouldNotRun(format!(
             "{}{}",
             timeout_message(&declared.name, limit, entry, file),
@@ -193,6 +205,36 @@ fn timeout_message(name: &str, limit: Duration, entry: usize, file: &str) -> Str
     format!("the build of `{name}` did not finish within {seconds} s; {advice}")
 }
 
+/// What a build that exited while its output was still held open reports.
+fn held_build_message(
+    name: &str,
+    status: ExitStatus,
+    limit: Duration,
+    entry: usize,
+    file: &str,
+) -> String {
+    let ended = if status.success() {
+        format!("exited ({status}), but")
+    } else {
+        format!("failed ({status}), and")
+    };
+    format!(
+        "the build of `{name}` {ended} a process it left running still held its output open \
+         at the {} s limit; redirect that process's output and stop the one still running \
+         (cli.programs entry {entry} in {file})",
+        limit.as_secs()
+    )
+}
+
+/// What a check that exited while its output was still held open reports.
+fn held_check_message(shown: &str, status: ExitStatus) -> String {
+    format!(
+        "{} after {} s; redirect that process's output and stop the one still running",
+        process::pipe_held(shown, status),
+        DEADLINE.as_secs()
+    )
+}
+
 /// The limit a configured key sets; `Err` is the rejected value as the message
 /// shows it.
 fn build_limit(configured: &toml::Value) -> Result<Duration, String> {
@@ -210,8 +252,10 @@ fn build_limit(configured: &toml::Value) -> Result<Duration, String> {
 /// The last lines of a build's standard error, ready to append to a message;
 /// empty when the build printed nothing there.
 fn stderr_tail(stderr: &str) -> String {
-    let lines: Vec<&str> = stderr.lines().collect();
-    let tail = lines[lines.len().saturating_sub(BUILD_STDERR_TAIL_LINES)..].join("\n");
+    // Read from the end: a build that never stops writing leaves a very long text.
+    let mut lines: Vec<&str> = stderr.lines().rev().take(BUILD_STDERR_TAIL_LINES).collect();
+    lines.reverse();
+    let tail = lines.join("\n");
     if tail.is_empty() {
         String::new()
     } else {
@@ -290,6 +334,9 @@ fn probe(program: &str, leading: &[&str], dir: &Path) -> Result<usize, Failure> 
                     DEADLINE.as_secs()
                 )))
             }
+            Ok(Observed::PipeHeld(status)) => {
+                return Err(Failure::CouldNotRun(held_check_message(&shown, status)))
+            }
             Ok(Observed::Exit(code)) if code == expected => {
                 println!("PASS {shown} (exit {code})");
             }
@@ -310,6 +357,7 @@ fn probe(program: &str, leading: &[&str], dir: &Path) -> Result<usize, Failure> 
 fn observe(program: &str, invocation: &[&str], dir: &Path) -> Result<Observed, String> {
     match process::run_status(program, invocation, dir, DEADLINE) {
         Ok(process::Ended::TimedOut) => Ok(Observed::TimedOut),
+        Ok(process::Ended::PipeHeld(status)) => Ok(Observed::PipeHeld(status)),
         Ok(process::Ended::Exited(status)) => Ok(match status.code() {
             Some(code) => Observed::Exit(code),
             None => Observed::Abnormal(status.to_string()),
@@ -343,6 +391,17 @@ mod tests {
                 Duration::from_secs(seconds)
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_check_with_its_output_held_says_to_redirect_it() {
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(
+            held_check_message("demo --help", ExitStatus::from_raw(0)),
+            "`demo --help` exited (exit status: 0), but a process it started still held its \
+             output open after 10 s; redirect that process's output and stop the one still running"
+        );
     }
 
     #[test]

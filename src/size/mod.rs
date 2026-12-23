@@ -304,6 +304,9 @@ fn exit_one_means_no(
         Ok(Ended::Exited(status)) => Err(Failure::CouldNotRun(format!(
             "`{command}` failed ({status})"
         ))),
+        Ok(Ended::PipeHeld(status)) => {
+            Err(Failure::CouldNotRun(process::pipe_held(command, status)))
+        }
         Ok(Ended::TimedOut) => Err(Failure::CouldNotRun(format!(
             "`{command}` did not answer in time"
         ))),
@@ -815,6 +818,17 @@ mod tests {
             exit_one_means_no(exited(128), "git test"),
             Err(Failure::CouldNotRun(_))
         ));
+        assert_eq!(
+            exit_one_means_no(
+                Ok(Ended::PipeHeld(std::process::ExitStatus::from_raw(0))),
+                "git test"
+            ),
+            Err(Failure::CouldNotRun(
+                "`git test` exited (exit status: 0), but a process it started still held \
+                 its output open"
+                    .to_string()
+            ))
+        );
         assert!(matches!(
             exit_one_means_no(Ok(Ended::TimedOut), "git test"),
             Err(Failure::CouldNotRun(_))

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A program that exits while a process it started still holds its stdout or stderr open is now reported as that (exit 3 from `cli-probe`, with the stderr read by then for a build), no longer as one that ran past its limit.
 - `greenspotter layers summary` omits the `layers` line, and `layers explain` the `layers, inner first` heading, when the contract declares no layers.
 
 ## v0.24.0

@@ -5,8 +5,8 @@
 //! and timed the probe out.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::time::Instant;
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 const SHELL: &str = "/bin/sh";
 
@@ -296,6 +296,89 @@ fn a_build_past_its_limit_is_killed_and_names_the_key_to_set() {
         .unwrap_or_else(|| panic!("{err}"));
     assert!(building < timed_out, "{err}");
     assert!(err.contains("greenspotter.toml"), "{err}");
+}
+
+/// Runs `cli-probe` on a declared build that runs `script` with a 5 s limit,
+/// and returns the exit code and stderr. The limit leaves a loaded host time to
+/// start the shell. The wait is bounded here, below the 60 s a holder sleeps, so
+/// a probe that waits for the holder fails the test.
+fn probe_build(name: &str, script: &str) -> (Option<i32>, String) {
+    let config = format!(
+        "[[cli.programs]]\nname = \"held-tool\"\nbuild = [\"/bin/sh\", \"-c\", \"{script}\"]\n\
+         run = [\"/bin/sh\", \"-c\", \"exit 0\"]\nbuild_timeout_seconds = 5\n"
+    );
+    let dir = scratch(name, Some(&config));
+    let stderr = std::fs::File::create(dir.join("stderr")).expect("stderr file");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_greenspotter"))
+        .arg("cli-probe")
+        .current_dir(&dir)
+        .env("GIT_CEILING_DIRECTORIES", dir.parent().unwrap_or(&dir))
+        .stdout(Stdio::null())
+        .stderr(stderr)
+        .spawn()
+        .expect("greenspotter runs");
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("wait") {
+            break status;
+        }
+        if started.elapsed() >= Duration::from_secs(30) {
+            child.kill().ok(); // the panic below reports the failure
+            child.wait().ok(); // only reaps the killed probe
+            panic!("cli-probe did not return within 30 s");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let err = std::fs::read(dir.join("stderr")).expect("stderr");
+    std::fs::remove_dir_all(&dir).ok(); // a leftover temp dir is harmless
+    (status.code(), String::from_utf8_lossy(&err).into_owned())
+}
+
+fn assert_held(name: &str, script: &str, ended: &str) {
+    let (code, err) = probe_build(name, script);
+    assert_eq!(code, Some(3), "{err}");
+    assert!(
+        err.contains(&format!(
+            "the build of `held-tool` {ended} a process it left running still held its \
+             output open at the 5 s limit; redirect that process's output and stop the one \
+             still running (cli.programs entry 1 in "
+        )),
+        "{err}"
+    );
+    assert!(err.contains("):\nboom"), "{err}");
+    assert!(!err.contains("build_timeout_seconds"), "{err}");
+    assert!(!err.contains("did not finish"), "{err}");
+}
+
+#[test]
+fn a_build_that_succeeds_with_its_output_held_is_not_reported_as_unfinished() {
+    assert_held(
+        "held-ok",
+        "echo boom >&2; sleep 60 & exit 0",
+        "exited (exit status: 0), but",
+    );
+}
+
+#[test]
+fn a_build_that_fails_with_its_output_held_is_not_reported_as_unfinished() {
+    assert_held(
+        "held-failed",
+        "echo boom >&2; sleep 60 & exit 7",
+        "failed (exit status: 7), and",
+    );
+}
+
+#[test]
+fn a_holder_that_keeps_writing_does_not_extend_the_wait() {
+    let (code, err) = probe_build(
+        "held-writing",
+        "while :; do echo x >&2; sleep 0.1; done & exit 0",
+    );
+    assert_eq!(code, Some(3), "{err}");
+    assert!(
+        err.contains("still held its output open at the 5 s limit"),
+        "{err}"
+    );
 }
 
 #[test]

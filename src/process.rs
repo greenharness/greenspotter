@@ -1,16 +1,21 @@
 //! Running another program: the one place greenspotter starts a subprocess.
-//! Stdin is /dev/null unless the caller passes input, and the exit and both pipe reads are bounded by one
-//! deadline (reliability.every-wait-is-bounded).
+//! Stdin is /dev/null unless the caller passes input, and the exit and both pipe reads are bounded
+//! (reliability.every-wait-is-bounded). The exit is bounded by the caller's deadline. Both pipes share
+//! one end, `max(start + deadline, exit + 1 s)`, fixed when the exit is seen, so a slow read is not
+//! reported as a held pipe and the 1 s is never paid twice. A program still running at the deadline
+//! (`TimedOut`) is told apart from one that exited while its output was still held open at that end
+//! (`PipeHeld`).
 
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 pub(crate) const DEADLINE: Duration = Duration::from_secs(30);
 const KILLED_STDERR_WAIT: Duration = Duration::from_secs(1);
+const EXITED_PIPE_WAIT: Duration = Duration::from_secs(1);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 /// Why a program gave no answer.
@@ -43,8 +48,8 @@ pub(crate) fn run(
 }
 
 /// Runs `program args…` in `dir` and returns its standard output unchanged.
-/// The exit and both pipe reads share one deadline; a non-zero exit reports
-/// the first line of standard error.
+/// The exit is bounded by `deadline` and both pipe reads by the shared end the
+/// module doc gives; a non-zero exit reports the first line of standard error.
 pub(crate) fn run_bytes(
     program: &str,
     args: &[&str],
@@ -76,6 +81,7 @@ fn run_fed(
 ) -> Result<Vec<u8>, Failure> {
     match launch(program, args, dir, deadline, input)? {
         Finished::TimedOut { .. } => Err(timed_out(program, deadline)),
+        Finished::PipeHeld { status, .. } => Err(Failure::Failed(pipe_held(program, status))),
         Finished::Exited {
             status,
             printed,
@@ -96,6 +102,8 @@ fn run_fed(
 /// How a program ended, with its exit status as a value.
 pub(crate) enum Ended {
     Exited(ExitStatus),
+    /// Exited, but its stdout or stderr was still held open.
+    PipeHeld(ExitStatus),
     TimedOut,
 }
 
@@ -110,14 +118,26 @@ pub(crate) fn run_status(
 ) -> Result<Ended, Failure> {
     Ok(match launch(program, args, dir, deadline, None)? {
         Finished::TimedOut { .. } => Ended::TimedOut,
+        Finished::PipeHeld { status, .. } => Ended::PipeHeld(status),
         Finished::Exited { status, .. } => Ended::Exited(status),
     })
 }
 
 /// How a program ended, with what it wrote to standard error.
 pub(crate) enum EndedWithStderr {
-    Exited { status: ExitStatus, stderr: String },
-    TimedOut { stderr: String },
+    Exited {
+        status: ExitStatus,
+        stderr: String,
+    },
+    /// Exited, but its stdout or stderr was still held open; `stderr` is what
+    /// had been read by then.
+    PipeHeld {
+        status: ExitStatus,
+        stderr: String,
+    },
+    TimedOut {
+        stderr: String,
+    },
 }
 
 /// The same as `run_status`, keeping the program's standard error (lossy
@@ -132,6 +152,10 @@ pub(crate) fn run_status_with_stderr(
         Finished::TimedOut { complained } => EndedWithStderr::TimedOut {
             stderr: String::from_utf8_lossy(&complained).into_owned(),
         },
+        Finished::PipeHeld { status, complained } => EndedWithStderr::PipeHeld {
+            status,
+            stderr: String::from_utf8_lossy(&complained).into_owned(),
+        },
         Finished::Exited {
             status, complained, ..
         } => EndedWithStderr::Exited {
@@ -143,6 +167,10 @@ pub(crate) fn run_status_with_stderr(
 
 enum Finished {
     TimedOut {
+        complained: Vec<u8>,
+    },
+    PipeHeld {
+        status: ExitStatus,
         complained: Vec<u8>,
     },
     Exited {
@@ -195,11 +223,17 @@ fn launch(
                 // The process is being abandoned: a failed kill or wait
                 // changes nothing about the timeout reported below.
                 child.kill().ok();
+                // holds-until: a killed program stuck in the kernel is seen here;
+                // bound this wait after.
                 child.wait().ok();
                 // The killed program's pipe closes with it; a grandchild
-                // holding it open only shortens what is reported.
-                let complained =
-                    collect(&stderr, Instant::now(), KILLED_STDERR_WAIT).unwrap_or_default();
+                // holding it open leaves nothing to report.
+                let collected = stderr.collect(Instant::now() + KILLED_STDERR_WAIT);
+                let complained = if collected.closed {
+                    collected.bytes
+                } else {
+                    Vec::new()
+                };
                 return Ok(Finished::TimedOut { complained });
             }
             Ok(None) => thread::sleep(POLL_INTERVAL),
@@ -211,20 +245,32 @@ fn launch(
         }
     };
     // A grandchild that inherited a pipe can hold it open after the program
-    // exits: the reads are bounded by what is left of the same deadline.
-    let (Some(printed), Some(complained)) = (
-        collect(&stdout, started, deadline),
-        collect(&stderr, started, deadline),
-    ) else {
-        return Ok(Finished::TimedOut {
-            complained: Vec::new(),
+    // exits: both reads are bounded by the same end.
+    let end = started + pipe_end(deadline, started.elapsed());
+    let printed = stdout.collect(end);
+    let complained = stderr.collect(end);
+    if !(printed.closed && complained.closed) {
+        return Ok(Finished::PipeHeld {
+            status,
+            complained: complained.bytes,
         });
-    };
+    }
     Ok(Finished::Exited {
         status,
-        printed,
-        complained,
+        printed: printed.bytes,
+        complained: complained.bytes,
     })
+}
+
+/// How long after its start a program's pipes are waited for, given how long
+/// after its start its exit was seen.
+fn pipe_end(deadline: Duration, exited_after: Duration) -> Duration {
+    deadline.max(exited_after + EXITED_PIPE_WAIT)
+}
+
+/// What is said of a program that exited while its output was still held open.
+pub(crate) fn pipe_held(command: &str, status: ExitStatus) -> String {
+    format!("`{command}` exited ({status}), but a process it started still held its output open")
 }
 
 fn timed_out(program: &str, deadline: Duration) -> Failure {
@@ -244,31 +290,67 @@ fn describe(deadline: Duration) -> String {
     }
 }
 
-/// Reads a stream to its end on a thread and sends the bytes back.
-fn drain<R: Read + Send + 'static>(stream: Option<R>) -> mpsc::Receiver<Vec<u8>> {
-    let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || {
-        let mut text = Vec::new();
-        if let Some(mut stream) = stream {
-            // A stream that stops mid-read leaves what was read; the exit
-            // status and the caller's decode report the failure.
-            stream.read_to_end(&mut text).ok();
-        }
-        // The receiver is gone only after a timeout was reported.
-        sender.send(text).ok();
-    });
-    receiver
+/// A stream being read on a thread of its own.
+struct Drain {
+    /// What has been read so far; `None` once the reader has taken it.
+    buffer: Arc<Mutex<Option<Vec<u8>>>>,
+    /// Signalled once, at the end of the stream.
+    ended: mpsc::Receiver<()>,
 }
 
-/// The bytes a drain read, waiting no longer than the deadline allows;
-/// `None` when the stream was still open at the deadline.
-fn collect(
-    receiver: &mpsc::Receiver<Vec<u8>>,
-    started: Instant,
-    deadline: Duration,
-) -> Option<Vec<u8>> {
-    let left = deadline.saturating_sub(started.elapsed());
-    receiver.recv_timeout(left).ok()
+/// What a drain had read when it was collected.
+struct Collected {
+    bytes: Vec<u8>,
+    /// Whether the stream had reached its end.
+    closed: bool,
+}
+
+impl Drain {
+    /// Waits for the end of the stream no later than `end`, then takes what was
+    /// read, once: a process that keeps writing cannot extend the wait, and the
+    /// drain keeps nothing it reads afterwards.
+    fn collect(self, end: Instant) -> Collected {
+        let left = end.saturating_duration_since(Instant::now());
+        let closed = self.ended.recv_timeout(left).is_ok();
+        let bytes = self
+            .buffer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .unwrap_or_default();
+        Collected { bytes, closed }
+    }
+}
+
+/// Reads a stream to its end on a thread.
+fn drain<R: Read + Send + 'static>(stream: Option<R>) -> Drain {
+    let (sender, ended) = mpsc::channel();
+    let buffer = Arc::new(Mutex::new(Some(Vec::new())));
+    let shared = Arc::clone(&buffer);
+    // holds-until: a program prints more than memory can hold before its limit;
+    // cap the bytes kept after.
+    thread::spawn(move || {
+        if let Some(mut stream) = stream {
+            let mut chunk = [0; 8192];
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(read) => {
+                        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                        if let Some(text) = held.as_mut() {
+                            text.extend_from_slice(&chunk[..read]);
+                        }
+                    }
+                    Err(cause) if cause.kind() == std::io::ErrorKind::Interrupted => {}
+                    // A stream that stops mid-read leaves what was read; the
+                    // exit status and the caller's decode report the failure.
+                    Err(_) => break,
+                }
+            }
+        }
+        sender.send(()).ok(); // nobody waits for this stream any more
+    });
+    Drain { buffer, ended }
 }
 
 #[cfg(test)]
@@ -280,6 +362,23 @@ mod tests {
         assert_eq!(describe(Duration::from_millis(300)), "300 ms");
         assert_eq!(describe(Duration::from_secs(30)), "30 s");
         assert_eq!(describe(Duration::from_millis(1500)), "1 s");
+    }
+
+    #[test]
+    fn the_pipes_of_a_program_that_exits_early_are_waited_for_until_the_limit() {
+        let limit = Duration::from_secs(10);
+        assert_eq!(pipe_end(limit, Duration::from_secs(2)), limit);
+    }
+
+    #[test]
+    fn the_pipes_of_a_program_that_exits_late_are_waited_for_1_s_after_the_exit() {
+        let limit = Duration::from_secs(10);
+        for (exited_after, end) in [(9_500, 10_500), (10_000, 11_000), (12_000, 13_000)] {
+            assert_eq!(
+                pipe_end(limit, Duration::from_millis(exited_after)),
+                Duration::from_millis(end)
+            );
+        }
     }
 
     #[test]

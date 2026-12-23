@@ -62,16 +62,20 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_grandchild_holding_stdout_open_cannot_outlast_the_deadline() {
-        let (_scratch, program) = fake("grandchild", "#!/bin/sh\nsleep 5 &\nexit 0\n");
+        let (_scratch, program) = fake("grandchild", "#!/bin/sh\nsleep 60 &\nexit 0\n");
         let started = Instant::now();
         let answer = run(
             program.to_str().expect("utf-8 path"),
             Path::new("."),
-            Duration::from_millis(300),
+            Duration::from_secs(5),
         );
-        assert!(answer.is_err_and(|why| why.contains("did not answer within 300 ms")));
+        let why = answer.expect_err("the pipe is held");
         assert!(
-            started.elapsed() < Duration::from_secs(3),
+            why.contains("exited (exit status: 0), but a process it started still held its output"),
+            "{why}"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
             "{:?}",
             started.elapsed()
         );
