@@ -33,6 +33,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-12: f08 closed (greenspotter#93): a tie on count shows the spelling with the fewest chars, then the byte-first, so `learn` shows the rule text, not a long reviewer note. Filed nothing: f08's Resolution names one observation, that old `adr-lint.ruling/1` rows are read as history, which plan 2026-11-24 (rule 2, ADR-0076) already decides.
 
+2026-12-23: filed [f10](f10-cli-probe-build-limit.md) (the `cli-probe` build's fixed 600 s limit fails on a loaded host), from relais fleet-orchestrator t62's answer.
+
 ## Not yet specified
 
 ## Out of scope
