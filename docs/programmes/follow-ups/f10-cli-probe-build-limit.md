@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["greenspotter"]
 +++
@@ -36,3 +36,13 @@ Either a change that makes the build limit configurable (a key the caller can
 set, with the default kept at 600 s) or lets the probe reuse a current
 `target/debug` binary, with tests for the new key or reuse path; or a written
 reason to keep the fixed limit, citing the measured build time.
+
+## Resolution
+
+gist: the build limit is now the per-program `build_timeout_seconds` key, default 600 s.
+
+The key is configurable per `[[cli.programs]]` entry (1 to 86400) and the 600 s
+default is kept. Reusing a `target/debug` binary was rejected: `build` is any
+argv, so greenspotter cannot tell whether a binary is current, and `cargo build`
+already reuses a current `target/`. f157 in relais measured 4 min 14 s on a
+warm-ish checkout.

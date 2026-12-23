@@ -24,7 +24,8 @@ code observed.
 
 With no program, reads `greenspotter.toml` at the repository root (the git
 top level, else the current directory): for each `[[cli.programs]]` entry it
-runs `build` (an argv array, from the root, no shell, 10 minute limit), starts
+runs `build` (an argv array, from the root, no shell; its limit is the
+entry's `build_timeout_seconds`, default 600 s, range 1 to 86400), starts
 `run` (the program path, then any leading args) once with `--version` as a
 warm-up (60 s limit, result ignored: macOS scans a fresh executable on its
 first exec), then runs the five checks on it. With no greenspotter.toml or no
@@ -36,11 +37,14 @@ exit status:
   1  a check failed
   2  usage error
   3  the program could not be started, or an invocation timed out, or a
-     build failed or timed out, or greenspotter.toml is unreadable
+     build failed or timed out, or greenspotter.toml is unreadable or invalid
+     (such as a `build_timeout_seconds` outside 1 to 86400)
 ";
 
 const DEADLINE: Duration = Duration::from_secs(10);
-const BUILD_DEADLINE: Duration = Duration::from_secs(600);
+const DEFAULT_BUILD_DEADLINE: Duration = Duration::from_secs(600);
+const MAX_BUILD_SECONDS: u64 = 86_400;
+const BUILD_TIMEOUT_KEY: &str = "build_timeout_seconds";
 const BUILD_STDERR_TAIL_LINES: usize = 20;
 const WARM_UP_DEADLINE: Duration = Duration::from_secs(60);
 const UNKNOWN_FLAG: &str = "--bogus-flag-for-probe";
@@ -84,6 +88,7 @@ struct Declared {
     name: String,
     build: Vec<String>,
     run: Vec<String>,
+    build_limit: Duration,
 }
 
 /// Builds and probes every program `greenspotter.toml` declares.
@@ -96,8 +101,8 @@ fn run_declared() -> Result<usize, Failure> {
         return Ok(0);
     }
     let mut failed = 0;
-    for declared in &programs {
-        build(declared, &root)?;
+    for (index, declared) in programs.iter().enumerate() {
+        build(declared, index + 1, config.file(), &root)?;
         let program = resolve_program(&declared.run[0], &root);
         let program = program.as_str();
         let leading: Vec<&str> = declared.run[1..].iter().map(String::as_str).collect();
@@ -141,9 +146,16 @@ pub(crate) fn repository_root() -> PathBuf {
     .unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn build(declared: &Declared, root: &Path) -> Result<(), Failure> {
+/// Builds `declared`, the `entry`th program (from 1) of `file`.
+fn build(declared: &Declared, entry: usize, file: &str, root: &Path) -> Result<(), Failure> {
     let arguments: Vec<&str> = declared.build[1..].iter().map(String::as_str).collect();
-    match process::run_status_with_stderr(&declared.build[0], &arguments, root, BUILD_DEADLINE) {
+    let limit = declared.build_limit;
+    eprintln!(
+        "cli-probe: building `{}` (limit {} s)",
+        declared.name,
+        limit.as_secs()
+    );
+    match process::run_status_with_stderr(&declared.build[0], &arguments, root, limit) {
         Ok(process::EndedWithStderr::Exited { status, .. }) if status.success() => Ok(()),
         Ok(process::EndedWithStderr::Exited { status, stderr }) => {
             Err(Failure::CouldNotRun(format!(
@@ -153,9 +165,8 @@ fn build(declared: &Declared, root: &Path) -> Result<(), Failure> {
             )))
         }
         Ok(process::EndedWithStderr::TimedOut { stderr }) => Err(Failure::CouldNotRun(format!(
-            "the build of `{}` did not finish within {} s{}",
-            declared.name,
-            BUILD_DEADLINE.as_secs(),
+            "{}{}",
+            timeout_message(&declared.name, limit, entry, file),
             stderr_tail(&stderr)
         ))),
         Err(failure) => Err(Failure::CouldNotRun(format!(
@@ -163,6 +174,38 @@ fn build(declared: &Declared, root: &Path) -> Result<(), Failure> {
             declared.name,
             failure.into_message()
         ))),
+    }
+}
+
+/// What a build that passed its limit reports, and what to do about it.
+fn timeout_message(name: &str, limit: Duration, entry: usize, file: &str) -> String {
+    let seconds = limit.as_secs();
+    let advice = if seconds < MAX_BUILD_SECONDS {
+        format!(
+            "to allow longer, set `{BUILD_TIMEOUT_KEY}` on cli.programs entry {entry} in {file}"
+        )
+    } else {
+        format!(
+            "cli.programs entry {entry} in {file} already uses the maximum \
+             `{BUILD_TIMEOUT_KEY}` of {MAX_BUILD_SECONDS}"
+        )
+    };
+    format!("the build of `{name}` did not finish within {seconds} s; {advice}")
+}
+
+/// An entry's build limit; `Err` is the rejected value as the message shows it.
+fn build_limit(value: Option<&toml::Value>) -> Result<Duration, String> {
+    let Some(value) = value else {
+        return Ok(DEFAULT_BUILD_DEADLINE);
+    };
+    match value {
+        toml::Value::Integer(seconds) => u64::try_from(*seconds)
+            .ok()
+            .filter(|seconds| (1..=MAX_BUILD_SECONDS).contains(seconds))
+            .map(Duration::from_secs)
+            .ok_or_else(|| seconds.to_string()),
+        toml::Value::String(text) => Err(format!("\"{text}\"")),
+        other => Err(other.type_str().to_string()),
     }
 }
 
@@ -215,10 +258,18 @@ fn parse_declared(text: &str, file: &str) -> Result<Vec<Declared>, Failure> {
             .get("name")
             .and_then(toml::Value::as_str)
             .map_or_else(|| run[0].clone(), str::to_string);
+        let build_limit = build_limit(entry.get(BUILD_TIMEOUT_KEY)).map_err(|got| {
+            bad(format!(
+                "cli.programs entry {}: `{BUILD_TIMEOUT_KEY}` must be an integer \
+                 from 1 to {MAX_BUILD_SECONDS}, got {got}",
+                index + 1
+            ))
+        })?;
         programs.push(Declared {
             name,
             build: argv("build")?,
             run,
+            build_limit,
         });
     }
     Ok(programs)
@@ -263,5 +314,51 @@ fn observe(program: &str, invocation: &[&str], dir: &Path) -> Result<Observed, S
             None => Observed::Abnormal(status.to_string()),
         }),
         Err(failure) => Err(failure.into_message()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn limit_of(key_line: &str) -> Duration {
+        let text = format!("[[cli.programs]]\nbuild = [\"b\"]\nrun = [\"r\"]\n{key_line}\n");
+        let Ok(programs) = parse_declared(&text, "greenspotter.toml") else {
+            panic!("{text} must parse");
+        };
+        programs[0].build_limit
+    }
+
+    #[test]
+    fn an_entry_without_the_key_has_a_600_s_build_limit() {
+        assert_eq!(limit_of(""), Duration::from_secs(600));
+    }
+
+    #[test]
+    fn an_entry_with_the_key_has_that_build_limit() {
+        for seconds in [1, 900, 86_400] {
+            assert_eq!(
+                limit_of(&format!("build_timeout_seconds = {seconds}")),
+                Duration::from_secs(seconds)
+            );
+        }
+    }
+
+    #[test]
+    fn a_timeout_below_the_maximum_advises_the_key() {
+        assert_eq!(
+            timeout_message("demo", Duration::from_secs(900), 2, "greenspotter.toml"),
+            "the build of `demo` did not finish within 900 s; to allow longer, set \
+             `build_timeout_seconds` on cli.programs entry 2 in greenspotter.toml"
+        );
+    }
+
+    #[test]
+    fn a_timeout_at_the_maximum_does_not_advise_raising_the_key() {
+        assert_eq!(
+            timeout_message("demo", Duration::from_secs(86_400), 2, "greenspotter.toml"),
+            "the build of `demo` did not finish within 86400 s; cli.programs entry 2 \
+             in greenspotter.toml already uses the maximum `build_timeout_seconds` of 86400"
+        );
     }
 }

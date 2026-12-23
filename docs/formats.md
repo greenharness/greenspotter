@@ -126,7 +126,8 @@ root (the git top level, else the current directory).
 ```toml
 [[cli.programs]]
 name = "mytool"                      # optional; defaults to run[0]
-build = ["cargo", "build", "--locked"]   # argv, run from the root, no shell, 10 minute limit
+build = ["cargo", "build", "--locked"]   # argv, run from the root, no shell
+build_timeout_seconds = 900          # optional; 1 to 86400, default 600
 run = ["target/debug/mytool"]        # program path, then any leading args
 ```
 
@@ -135,6 +136,14 @@ result ignored), then given the five `cli-probe` checks. `build` and `run` are
 non-empty arrays of strings. A failed or timed-out build exits 3 naming the
 program; no file, or no `[cli]` programs, prints
 `cli-probe: no [cli] programs declared` to stderr and exits 0.
+
+`build_timeout_seconds` is the limit on one entry's `build`, an integer from 1
+to 86400, 600 when absent. Any other value exits 3 before any build, naming the
+entry and the value. Before each build, stderr says
+``cli-probe: building `<name>` (limit <N> s)``. A build past its limit has its
+direct child killed (not its descendants) and the probe exits 3. The gate
+runner's own limits still apply on top of the key, and the key does not change
+them. A greenspotter without the key ignores it and keeps 600 s.
 
 ## `greenspotter.toml` `[architecture]`
 
