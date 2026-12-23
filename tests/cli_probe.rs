@@ -300,7 +300,7 @@ fn a_build_past_its_limit_is_killed_and_names_the_key_to_set() {
 
 #[test]
 fn a_rejected_build_limit_exits_3_before_any_build() {
-    for (name, value, got) in [
+    for (name, toml_literal, got) in [
         ("zero", "0", "0"),
         ("negative", "-1", "-1"),
         ("too-large", "86401", "86401"),
@@ -310,7 +310,7 @@ fn a_rejected_build_limit_exits_3_before_any_build() {
         let config = format!(
             "[[cli.programs]]\nbuild = [\"/bin/sh\", \"-c\", \"exit 7\"]\nrun = [\"a\"]\n\
              [[cli.programs]]\nbuild = [\"/bin/sh\", \"-c\", \"exit 0\"]\nrun = [\"b\"]\n\
-             build_timeout_seconds = {value}\n"
+             build_timeout_seconds = {toml_literal}\n"
         );
         let out = declared(&scratch(&format!("rejected-{name}"), Some(&config)));
         assert_eq!(out.status.code(), Some(3), "{name}");

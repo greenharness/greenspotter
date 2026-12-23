@@ -90,6 +90,10 @@ Ticket: `greenspotter:follow-ups/f10-cli-probe-build-limit`. The map has no
   decided-by: agent (ADR-0080)
 - 2026-12-23 — Per `[[cli.programs]]` entry, not per file or environment
   variable, because the build it bounds is declared there.
+- 2026-12-23 — At N = 86400 the timeout message says the entry already uses the
+  maximum instead of advising a raise (Codex, carried into implementation).
+- 2026-12-23 — The branch also refreshes `.adr/packs/decisions.pack` with
+  `greentopo add`, because the vendored pack was behind (worktree-task Start).
 
 ## Verification
 

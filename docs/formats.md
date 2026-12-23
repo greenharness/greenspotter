@@ -139,11 +139,13 @@ program; no file, or no `[cli]` programs, prints
 
 `build_timeout_seconds` is the limit on one entry's `build`, an integer from 1
 to 86400, 600 when absent. Any other value exits 3 before any build, naming the
-entry and the value. Before each build, stderr says
-``cli-probe: building `<name>` (limit <N> s)``. A build past its limit has its
-direct child killed (not its descendants) and the probe exits 3. The gate
-runner's own limits still apply on top of the key, and the key does not change
-them. A greenspotter without the key ignores it and keeps 600 s.
+entry and the value. Before each build, stderr says ``cli-probe: building
+`<name>` (limit <N> s)``. A build past its limit has its direct child killed
+(not its descendants) and the probe exits 3. A process the build leaves running
+with its output open counts as an unfinished build, whatever the limit;
+redirect that process's output. The gate runner's own limits still apply on top
+of the key, and the key does not change them. A greenspotter without the key
+ignores it and keeps 600 s.
 
 ## `greenspotter.toml` `[architecture]`
 

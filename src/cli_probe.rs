@@ -193,18 +193,16 @@ fn timeout_message(name: &str, limit: Duration, entry: usize, file: &str) -> Str
     format!("the build of `{name}` did not finish within {seconds} s; {advice}")
 }
 
-/// An entry's build limit; `Err` is the rejected value as the message shows it.
-fn build_limit(value: Option<&toml::Value>) -> Result<Duration, String> {
-    let Some(value) = value else {
-        return Ok(DEFAULT_BUILD_DEADLINE);
-    };
-    match value {
+/// The limit a configured key sets; `Err` is the rejected value as the message
+/// shows it.
+fn build_limit(configured: &toml::Value) -> Result<Duration, String> {
+    match configured {
         toml::Value::Integer(seconds) => u64::try_from(*seconds)
             .ok()
             .filter(|seconds| (1..=MAX_BUILD_SECONDS).contains(seconds))
             .map(Duration::from_secs)
             .ok_or_else(|| seconds.to_string()),
-        toml::Value::String(text) => Err(format!("\"{text}\"")),
+        toml::Value::String(text) => Err(format!("{text:?}")),
         other => Err(other.type_str().to_string()),
     }
 }
@@ -258,13 +256,16 @@ fn parse_declared(text: &str, file: &str) -> Result<Vec<Declared>, Failure> {
             .get("name")
             .and_then(toml::Value::as_str)
             .map_or_else(|| run[0].clone(), str::to_string);
-        let build_limit = build_limit(entry.get(BUILD_TIMEOUT_KEY)).map_err(|got| {
-            bad(format!(
-                "cli.programs entry {}: `{BUILD_TIMEOUT_KEY}` must be an integer \
-                 from 1 to {MAX_BUILD_SECONDS}, got {got}",
-                index + 1
-            ))
-        })?;
+        let build_limit = entry
+            .get(BUILD_TIMEOUT_KEY)
+            .map_or(Ok(DEFAULT_BUILD_DEADLINE), build_limit)
+            .map_err(|got| {
+                bad(format!(
+                    "cli.programs entry {}: `{BUILD_TIMEOUT_KEY}` must be an integer \
+                     from 1 to {MAX_BUILD_SECONDS}, got {got}",
+                    index + 1
+                ))
+            })?;
         programs.push(Declared {
             name,
             build: argv("build")?,
