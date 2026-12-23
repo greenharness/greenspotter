@@ -37,6 +37,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-23: f10 closed by greenspotter#105; filed [lofty-river](lofty-river-release-the-cli-probe-build-limit-and-set-it-in.md), [social-crown](social-crown-a-build-holding-its-pipes-open-reads-as-timed-ou.md) and [gentle-charm](gentle-charm-a-signalled-cli-probe-leaves-its-build-running.md) from its leftovers.
 
+2026-12-23: gentle-charm closed by greenspotter#108: the build is left running after a signal to the pid alone, and `docs/formats.md` says to signal the group; no code change. Its one leftover is a greengate defect (a check past its limit is killed by pid, so its children run on), filed in greengate's follow-ups map as tasty-ink. Its local cli-probe gate was deferred under warn on a docs-only push, the case [f09](f09-cli-probe-gate-runs-on-docs-push.md) already holds, so nothing new is filed here.
+
 ## Not yet specified
 
 ## Out of scope
