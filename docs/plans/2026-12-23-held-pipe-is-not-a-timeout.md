@@ -83,6 +83,22 @@ The map has no `## Goal anchor`.
 - 2026-12-23 — a new `PipeHeld` ending, not a flag on `TimedOut`, so every
   `match` must answer it (decided-by: agent, ADR-0080).
 
+## Handoff
+
+2026-12-23 stopped for a Mac restart, asked by the person.
+
+- Phase 1 is written but NOT verified. The candidate is relais run
+  `run-6634cc424c59f-18188` (`candidate-latest.patch` under
+  `~/.local/state/relais/runs/`); look for a `wip(process)` commit on this
+  branch after this one. Without it, `git apply` that patch.
+- The first worker hit its 20 min wall time. Verify run
+  `run-6634d0d3b8f6c-16293` was cancelled while queued for a host slot: no
+  check has passed on the candidate.
+- Next: relais `kind: verify` with `candidate {run: run-6634cc424c59f-18188}`,
+  or run fmt, clippy and `cargo test` by hand; then worktree-task F2 to F9
+  (verification rows, ticket Resolution, implementation review with backend,
+  lang:rust and unix, land, merge).
+
 ## Verification
 
 - Phase 1: a build `sh -c 'echo boom >&2; sleep 5 & exit 0'` with a 1 s limit
