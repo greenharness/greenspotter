@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["greenspotter"]
 +++
@@ -31,3 +31,17 @@ before the bump.
 
 `cargo audit` prints no yanked warning for serde, and the tests that pin
 greenspotter's output pass unchanged.
+
+## Resolution
+
+gist: serde, serde_core and serde_derive 1.0.230 clear the yanked warnings; no output greenspotter writes changes.
+
+`cargo update -p serde --precise 1.0.230` moved the three entries in
+`Cargo.lock` (version and checksum lines only). `cargo audit --deny yanked`
+exited 1 with the three warnings before and 0 with none after. Release builds
+before and after print byte-identical stdout, stderr and exit status for
+`candidates --json`, `check --json`, `coverage --json`, `ruling-record --check`
+(valid and malformed input), `learn --from` and `size summary`. `cargo test
+--locked` passed 529, 0 failed, with no file under `tests/` changed, and `cargo
++1.85.0 check --locked` passed. Plan:
+`docs/plans/2026-12-23-bump-serde-past-yanked.md`.

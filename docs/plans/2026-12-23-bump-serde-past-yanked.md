@@ -55,7 +55,7 @@ same bytes with the same exit status before and after. No file under `src/` or
 
 ## Phases
 
-- [ ] Phase 1 — `cargo update -p serde --precise 1.0.230`, then close the ticket: `Cargo.lock`, `docs/programmes/follow-ups/inland-lake-bump-serde-past-the-yanked-1-0-229.md`
+- [x] Phase 1 — `cargo update -p serde --precise 1.0.230`, then close the ticket: `Cargo.lock`, `docs/programmes/follow-ups/inland-lake-bump-serde-past-the-yanked-1-0-229.md`
 
 ## Decision log
 
@@ -65,11 +65,12 @@ same bytes with the same exit status before and after. No file under `src/` or
 
 ## Verification
 
-- `cargo audit --deny yanked` → non-zero before the bump, exit 0 after it, with no `yanked` in its combined output (`2>&1`).
+- `cargo audit --deny yanked` → non-zero before the bump, exit 0 after it, with no `yanked` in its combined output (`2>&1`). → rc 1 with 3 yanked before; rc 0, 0 `yanked` lines after.
 - `git diff --text origin/main -- Cargo.lock` → only the version and checksum
-  lines of serde, serde_core and serde_derive.
+  lines of serde, serde_core and serde_derive. → observed: exactly those six
+  pairs.
 - `cargo test --locked` → passes; `git diff --stat origin/main -- src tests`
-  is empty.
+  is empty. → 529 passed, 0 failed, 25 suites; diff empty.
 - Release builds before and after the bump, run on the same fixed fixtures (not
   the task branch, whose HEAD moves), stdout, stderr and exit status compared
   with `cmp`: `candidates --base <sha> --head <sha> --json`,
@@ -78,7 +79,12 @@ same bytes with the same exit status before and after. No file under `src/` or
   `size summary` (in a fixture whose `greenspotter.toml` has a `[size]`
   section, else it prints nothing) → all identical, none a usage or setup
   error, and none empty on both streams where the command normally prints.
-- `cargo +1.85.0 check --locked` (the MSRV) → exit 0.
+  → `diff -r` of the two output trees empty (7 runs: `check` rc 1 with a
+  finding, `coverage` rc 1 on a bogus map rule, `ruling-record` rc 0 valid
+  and rc 1 malformed, others rc 0; `ruling-record` on valid input is silent
+  by design); the two binaries differ. Both built with `--release --locked`,
+  the first at 620414e before the bump (Codex's two carried findings).
+- `cargo +1.85.0 check --locked` (the MSRV) → exit 0. → rc 0.
 
 ## Full reviews (reference)
 
