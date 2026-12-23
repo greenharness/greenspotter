@@ -272,3 +272,101 @@ for arg; do case "$arg" in -h|--help|--version) exit 0;; esac; done; exit 2"#,
     let (code, _, err) = probe(&path);
     assert_eq!(code, Some(0), "{err}");
 }
+
+#[test]
+fn a_build_past_its_limit_is_killed_and_names_the_key_to_set() {
+    let dir = scratch(
+        "limit",
+        Some("[[cli.programs]]\nname = \"slow-tool\"\nbuild = [\"/bin/sleep\", \"30\"]\nrun = [\"/bin/sh\", \"-c\", \"exit 0\"]\nbuild_timeout_seconds = 1\n"),
+    );
+    let started = Instant::now();
+    let out = declared(&dir);
+    assert!(started.elapsed().as_secs() < 20);
+    assert_eq!(out.status.code(), Some(3));
+    assert!(out.stdout.is_empty());
+    let err = String::from_utf8_lossy(&out.stderr);
+    let building = err
+        .find("cli-probe: building `slow-tool` (limit 1 s)\n")
+        .unwrap_or_else(|| panic!("{err}"));
+    let timed_out = err
+        .find(
+            "the build of `slow-tool` did not finish within 1 s; to allow longer, \
+             set `build_timeout_seconds` on cli.programs entry 1 in ",
+        )
+        .unwrap_or_else(|| panic!("{err}"));
+    assert!(building < timed_out, "{err}");
+    assert!(err.contains("greenspotter.toml"), "{err}");
+}
+
+#[test]
+fn a_rejected_build_limit_exits_3_before_any_build() {
+    for (name, toml_literal, got) in [
+        ("zero", "0", "0"),
+        ("negative", "-1", "-1"),
+        ("too-large", "86401", "86401"),
+        ("float", "1.5", "float"),
+        ("string", "\"900\"", "\"900\""),
+    ] {
+        let config = format!(
+            "[[cli.programs]]\nbuild = [\"/bin/sh\", \"-c\", \"exit 7\"]\nrun = [\"a\"]\n\
+             [[cli.programs]]\nbuild = [\"/bin/sh\", \"-c\", \"exit 0\"]\nrun = [\"b\"]\n\
+             build_timeout_seconds = {toml_literal}\n"
+        );
+        let out = declared(&scratch(&format!("rejected-{name}"), Some(&config)));
+        assert_eq!(out.status.code(), Some(3), "{name}");
+        assert!(out.stdout.is_empty(), "{name}");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            err.contains(&format!(
+                "cli.programs entry 2: `build_timeout_seconds` must be an integer \
+                 from 1 to 86400, got {got}\n"
+            )),
+            "{err}"
+        );
+        assert!(!err.contains("building"), "{err}");
+    }
+}
+
+#[test]
+fn each_entry_is_built_under_its_own_limit() {
+    // Entry 3 sleeps past its own 1 s, after two entries with longer limits.
+    let passing = "build = [\"/bin/sh\", \"-c\", \"exit 0\"]\n\
+                   run = [\"/bin/sh\", \"-c\", \"for arg; do case $arg in -h|--help|--version) exit 0;; esac; done; exit 2\", \"prog\"]\n";
+    let config = format!(
+        "[[cli.programs]]\nname = \"long\"\n{passing}build_timeout_seconds = 900\n\
+         [[cli.programs]]\nname = \"default\"\n{passing}\
+         [[cli.programs]]\nname = \"short\"\nbuild = [\"/bin/sleep\", \"30\"]\n\
+         run = [\"a\"]\nbuild_timeout_seconds = 1\n"
+    );
+    let out = declared(&scratch("independent", Some(&config)));
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(3), "{printed}{err}");
+    assert_eq!(printed.matches("PASS ").count(), 10, "{printed}{err}");
+    for line in [
+        "cli-probe: building `long` (limit 900 s)\n",
+        "cli-probe: building `default` (limit 600 s)\n",
+        "cli-probe: building `short` (limit 1 s)\n",
+    ] {
+        assert!(err.contains(line), "{err}");
+    }
+    assert!(err.contains("on cli.programs entry 3 in "), "{err}");
+}
+
+#[test]
+fn help_describes_the_build_limit_key_within_80_columns() {
+    let out = greenspotter(&["cli-probe", "--help"]);
+    assert_eq!(out.status.code(), Some(0));
+    let help = String::from_utf8_lossy(&out.stdout);
+    for part in [
+        "`build_timeout_seconds`",
+        "default 600 s",
+        "range 1 to 86400",
+    ] {
+        assert!(help.contains(part), "{help}");
+    }
+    assert!(!help.contains("10 minute"), "{help}");
+    for line in help.lines() {
+        assert!(line.chars().count() <= 80, "{line}");
+    }
+}
