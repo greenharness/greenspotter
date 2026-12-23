@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/inland-lake-bump-serde-past-the-yanked-1-0-229
 repos: [greenspotter]
 adrs: []
@@ -59,8 +59,8 @@ same bytes with the same exit status before and after. No file under `src/` or
 
 ## Decision log
 
-- 2026-12-23 — The vendored `.adr/packs/decisions.pack` refresh rides this
-  branch as its own commit, because worktree-task's Start refreshes a behind
+- 2026-12-23 — The vendored `.adr/packs/decisions.pack` refresh was to ride
+  this branch as its own commit (dropped at the rebase, see below), because worktree-task's Start refreshes a behind
   pack on the task branch; it changes no greenspotter build input.
 
 ## Verification
@@ -86,6 +86,18 @@ same bytes with the same exit status before and after. No file under `src/` or
   by design); the two binaries differ. Both built with `--release --locked`,
   the first at 620414e before the bump (Codex's two carried findings).
 - `cargo +1.85.0 check --locked` (the MSRV) → exit 0. → rc 0.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes; 2 low plan-text findings, both fixed here. 76k, 65 s.
+- backend (sonnet): approve, no findings. 45k, 17 s.
+- lang:rust (sonnet): approve, no findings. 37k, 16 s.
+
+## Outcome
+
+serde, serde_core and serde_derive 1.0.230 are locked; `cargo audit` prints no
+yanked warning and greenspotter's output is byte-identical. Both binaries of
+the comparison were built from 620414e, the second with the new lockfile.
 
 ## Full reviews (reference)
 
