@@ -82,12 +82,12 @@ merge.
 
 2026-12-23: stopped for a Mac restart (asked by a peer session on the person's behalf).
 
-- Done: plan and review panel; version bump to 0.24.0 committed (5c35192; commit gate passed, its clippy queued 48 min).
+- Done: plan and review panel; version bump to 0.24.0 committed (rebased onto 42d853c, then the help-wrap note added on review).
 - Not done: no PR, no dry run, no tag, no release. The release has reached no step on origin.
 - Local `cargo test` did not run (no host slot); CI covers it.
 - relais worktree `../relais-wt-lofty-river` exists on the same branch name, with no commits.
 - The branch is NOT pushed: `amont land` was refused (behind origin/main, and no implementation review of this tree; none was started because of the stop).
-- Next: `git rebase origin/main` (check what landed, and that the notes still sit under `## v0.24.0`), run the F4b implementation review, `amont land --json`, open the PR, then Phase 1 from "merge on green" with the carried findings in the reviews sidecar.
+- 2026-12-23, resumed by a relaunch: rebased, F4b implementation review run (approve-with-changes: a missing help-wrap note, applied), then `amont land`, the PR and Phase 1 from "merge on green".
 
 ## Verification
 
