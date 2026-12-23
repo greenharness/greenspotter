@@ -254,9 +254,10 @@ architecture (greenspotter.toml, ADR-0056):
   detail   greenspotter layers explain [PATH]
 ```
 
-- Line 2 lists the layers in declared order, inner first. Line 3 is the first
+- The `layers` line lists the layers in declared order, inner first; it is
+  omitted when the contract declares none. The `only in` line is the first
   `only_in` entry, `<imports>: <paths, then modules>`; it is omitted when there
-  is none. Line 4 is fixed.
+  is none. The `detail` line is fixed and always last.
 - A list that does not fit ends with `, +N more`, N being the items left out.
 - An unreadable or invalid contract prints nothing on stdout, the cause on
   stderr, and exits 3.
