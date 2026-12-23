@@ -70,7 +70,8 @@ same bytes with the same exit status before and after. No file under `src/` or
   lines of serde, serde_core and serde_derive. → observed: exactly those six
   pairs.
 - `cargo test --locked` → passes; `git diff --stat origin/main -- src tests`
-  is empty. → 529 passed, 0 failed, 25 suites; diff empty.
+  is empty. → 529 passed, 0 failed, 25 suites; diff empty. After the rebase on d725ef7:
+  537 passed, 0 failed, 25 suites; audit and MSRV rc 0 again.
 - Release builds before and after the bump, run on the same fixed fixtures (not
   the task branch, whose HEAD moves), stdout, stderr and exit status compared
   with `cmp`: `candidates --base <sha> --head <sha> --json`,

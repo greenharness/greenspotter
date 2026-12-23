@@ -42,6 +42,6 @@ exited 1 with the three warnings before and 0 with none after. Release builds
 before and after print byte-identical stdout, stderr and exit status for
 `candidates --json`, `check --json`, `coverage --json`, `ruling-record --check`
 (valid and malformed input), `learn --from` and `size summary`. `cargo test
---locked` passed 529, 0 failed, with no file under `tests/` changed, and `cargo
+--locked` passed 537, 0 failed, with no file under `tests/` changed, and `cargo
 +1.85.0 check --locked` passed. Plan:
 `docs/plans/2026-12-23-bump-serde-past-yanked.md`.
