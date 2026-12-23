@@ -48,8 +48,8 @@ pub(crate) fn run(
 }
 
 /// Runs `program args…` in `dir` and returns its standard output unchanged.
-/// The exit and both pipe reads share one deadline; a non-zero exit reports
-/// the first line of standard error.
+/// The exit is bounded by `deadline` and both pipe reads by the shared end the
+/// module doc gives; a non-zero exit reports the first line of standard error.
 pub(crate) fn run_bytes(
     program: &str,
     args: &[&str],
@@ -223,9 +223,11 @@ fn launch(
                 // The process is being abandoned: a failed kill or wait
                 // changes nothing about the timeout reported below.
                 child.kill().ok();
+                // holds-until: a killed program stuck in the kernel is seen here;
+                // bound this wait after.
                 child.wait().ok();
                 // The killed program's pipe closes with it; a grandchild
-                // holding it open only shortens what is reported.
+                // holding it open leaves nothing to report.
                 let collected = stderr.collect(Instant::now() + KILLED_STDERR_WAIT);
                 let complained = if collected.closed {
                     collected.bytes
@@ -325,6 +327,8 @@ fn drain<R: Read + Send + 'static>(stream: Option<R>) -> Drain {
     let (sender, ended) = mpsc::channel();
     let buffer = Arc::new(Mutex::new(Some(Vec::new())));
     let shared = Arc::clone(&buffer);
+    // holds-until: a program prints more than memory can hold before its limit;
+    // cap the bytes kept after.
     thread::spawn(move || {
         if let Some(mut stream) = stream {
             let mut chunk = [0; 8192];
@@ -344,8 +348,7 @@ fn drain<R: Read + Send + 'static>(stream: Option<R>) -> Drain {
                 }
             }
         }
-        // The receiver is gone only after the wait for this stream ran out.
-        sender.send(()).ok();
+        sender.send(()).ok(); // nobody waits for this stream any more
     });
     Drain { buffer, ended }
 }

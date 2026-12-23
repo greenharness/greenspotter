@@ -44,7 +44,8 @@ with stdin from /dev/null and a 10 s limit per invocation, and checks that
 `-h`, `--help`, `--bogus --help` and `--version` exit 0 and that an unknown
 flag exits 2 (cli.help.help-and-version). It prints one `PASS` or `FAIL` line
 per check with the exit code observed. Exit 0 all passed, 1 a check failed,
-2 usage, 3 the program could not be started or an invocation timed out.
+2 usage, 3 the program could not be started, a build failed, or an invocation or
+build timed out or exited with its output still held open.
 With no program it builds and probes the `[[cli.programs]]` declared in
 `greenspotter.toml` (docs/formats.md); with none declared it says so on stderr and
 exits 0.
