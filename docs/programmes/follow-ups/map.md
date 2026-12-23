@@ -39,6 +39,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-23: gentle-charm closed by greenspotter#108: the build is left running after a signal to the pid alone, and `docs/formats.md` says to signal the group; no code change. Its one leftover is a greengate defect (a check past its limit is killed by pid, so its children run on), filed in greengate's follow-ups map as tasty-ink. Its local cli-probe gate was deferred under warn on a docs-only push, the case [f09](f09-cli-probe-gate-runs-on-docs-push.md) already holds, so nothing new is filed here.
 
+2026-12-23: the serde bump to 1.0.230 closed by greenspotter#107 (`Cargo.lock` only; the yanked warnings are gone). Filed [great-cymbal](great-cymbal-size-tests-fail-on-git-timeouts-under-host-load.md) (two size tests failed on `git` timeouts at load average 570) and [tough-puzzle](tough-puzzle-rerun-the-byte-identical-output-check-on-current.md) (the byte comparison ran before the rebase and was not repeated), from its leftovers.
+
 ## Not yet specified
 
 ## Out of scope
