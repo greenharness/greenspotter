@@ -200,6 +200,40 @@ fn summary_without_only_in_omits_line_three() {
     );
 }
 
+const NO_LAYERS: &str = "[[architecture.only_in]]\nimports = [\"rusqlite\"]\npaths = [\"src/db/**\"]\n\n[architecture.cycles]\ncheck = true\n";
+
+#[test]
+fn summary_without_layers_omits_the_layers_line() {
+    let dir = Dir::new("nolayers", NO_LAYERS);
+    let out = dir.layers(&["summary"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert_eq!(
+        text(&out.stdout),
+        "architecture (greenspotter.toml, ADR-0056):\n  only in  rusqlite: src/db/**\n  detail   greenspotter layers explain [PATH]\n"
+    );
+}
+
+#[test]
+fn summary_of_cycles_only_is_the_header_and_the_detail_line() {
+    let dir = Dir::new("cyclesonly", "[architecture.cycles]\ncheck = true\n");
+    let out = dir.layers(&["summary"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert_eq!(
+        text(&out.stdout),
+        "architecture (greenspotter.toml, ADR-0056):\n  detail   greenspotter layers explain [PATH]\n"
+    );
+}
+
+#[test]
+fn explain_without_layers_has_no_layers_heading() {
+    let dir = Dir::new("explain-nolayers", NO_LAYERS);
+    let out = dir.layers(&["explain"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let stdout = text(&out.stdout);
+    assert!(!stdout.contains("layers, inner first"), "{stdout}");
+    assert!(stdout.contains("only in (greenspotter.toml:"), "{stdout}");
+}
+
 #[test]
 fn no_architecture_prints_nothing_and_exits_0() {
     for toml in ["", "[cli]\n"] {
@@ -245,6 +279,7 @@ fn explain_prints_every_layer_and_only_in_entry() {
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     let stdout = text(&out.stdout);
     for expected in [
+        "layers, inner first",
         "1. domain",
         "2. application",
         "3. adapters",

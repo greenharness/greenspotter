@@ -42,8 +42,8 @@ exit status:
 const WIDTH: usize = 80;
 const LAYERS_PREFIX: &str = "  layers   ";
 const ONLY_IN_PREFIX: &str = "  only in  ";
-/// The most columns the `only_in` imports take on line 3, so the paths keep
-/// a share of it.
+/// The most columns the `only_in` imports take on the `only in` line, so the
+/// paths keep a share of it.
 const IMPORTS_BUDGET: usize = 40;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -173,10 +173,12 @@ fn summary(contract: &Contract) -> String {
         .map(|layer| layer.name.clone())
         .collect();
     let mut text = String::from("architecture (greenspotter.toml, ADR-0056):\n");
-    text.push_str(&format!(
-        "{LAYERS_PREFIX}{}\n",
-        fit(&names, " -> ", WIDTH - LAYERS_PREFIX.len())
-    ));
+    if !names.is_empty() {
+        text.push_str(&format!(
+            "{LAYERS_PREFIX}{}\n",
+            fit(&names, " -> ", WIDTH - LAYERS_PREFIX.len())
+        ));
+    }
     if let Some(first) = contract.only_in.first() {
         text.push_str(&only_in_line(first, WIDTH));
         text.push('\n');
@@ -191,7 +193,9 @@ fn listed(label: &str, entries: &[Entry]) -> Option<String> {
 
 fn contract_text(contract: &Contract) -> String {
     let mut text = String::from("architecture (greenspotter.toml, ADR-0056):\n");
-    text.push_str("  layers, inner first\n");
+    if !contract.layers.is_empty() {
+        text.push_str("  layers, inner first\n");
+    }
     for (index, layer) in contract.layers.iter().enumerate() {
         text.push_str(&format!(
             "  {}. {} (greenspotter.toml:{})\n",
