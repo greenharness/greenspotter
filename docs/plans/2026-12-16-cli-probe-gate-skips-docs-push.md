@@ -21,7 +21,7 @@ as `greenspotter-size-tree` does. The timeout stays.
    own `greengate.conf` row is left to the person: a commit that changes it is
    refused until `greengate trust` accepts it.
 2. Verify: `greengate.pack` line 4 selects the same glob as the `greenspotter-size-tree`
-   row (checked by reading both); the commit gates passed (25 checks).
+   row (checked by reading both), and the scratch-repository check below.
 
 ## Verification
 - Input: `grep cli-probe greengate.pack`. Expected: glob equal to size-tree's.
@@ -30,3 +30,11 @@ as `greenspotter-size-tree` does. The timeout stays.
 - Scratch repository holding both selectors as `echo` rows (greengate 6.24.0,
   2026-12-23, rebased branch). A push of `docs/a.md` only: the old row ran, the
   new one did not. A push of `a.rs`: the new row ran.
+- Same setup, a push of `greenspotter.toml` only: the new row ran. A push of
+  `Cargo.toml` only: it did not, as the ticket's glob prescribes.
+
+## Implementation review
+- implementation-review (opus), round 1: approve-with-changes; 2 low wording
+  findings, both fixed; 80k, 34 s.
+- deliberate: a manifest-only push skips the probe, though a dependency bump
+  can change the command line; the ticket fixes the glob.
