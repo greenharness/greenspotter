@@ -86,7 +86,8 @@ merge.
 - Not done: no PR, no dry run, no tag, no release. The release has reached no step on origin.
 - Local `cargo test` did not run (no host slot); CI covers it.
 - relais worktree `../relais-wt-lofty-river` exists on the same branch name, with no commits.
-- Next: land this branch, open the PR, then Phase 1 from "merge on green", applying the carried findings in the reviews sidecar.
+- The branch is NOT pushed: `amont land` was refused (behind origin/main, and no implementation review of this tree; none was started because of the stop).
+- Next: `git rebase origin/main` (check what landed, and that the notes still sit under `## v0.24.0`), run the F4b implementation review, `amont land --json`, open the PR, then Phase 1 from "merge on green" with the carried findings in the reviews sidecar.
 
 ## Verification
 
