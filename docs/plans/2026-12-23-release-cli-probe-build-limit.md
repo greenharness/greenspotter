@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/lofty-river-release-the-cli-probe-build-limit-and-set-it-in
 repos: [greenspotter, relais]
 adrs: []
@@ -40,9 +40,9 @@ it, set it in relais, and record one cold build on a loaded host.
 
 ## Phases
 
-- [ ] Phase 1 — release greenspotter v0.24.0: `Cargo.toml`, `Cargo.lock`, `npm/eslint-config/package.json`, `npm/eslint-config/package-lock.json`, `CHANGELOG.md`
-- [ ] Phase 2 — upgrade the host, measure, set the limit in relais: `greenspotter.toml`
-- [ ] Phase 3 — close the ticket: `docs/programmes/follow-ups/lofty-river-release-the-cli-probe-build-limit-and-set-it-in.md`
+- [x] Phase 1 — release greenspotter v0.24.0: `Cargo.toml`, `Cargo.lock`, `npm/eslint-config/package.json`, `npm/eslint-config/package-lock.json`, `CHANGELOG.md`
+- [x] Phase 2 — upgrade the host, measure, set the limit in relais: `greenspotter.toml`
+- [x] Phase 3 — close the ticket: `docs/programmes/follow-ups/lofty-river-release-the-cli-probe-build-limit-and-set-it-in.md`
 
 Phase 1 bumps what the release guard compares, plus `Cargo.lock` and the npm
 lock (both version fields, which no check reads), and heads the Unreleased notes
@@ -88,6 +88,15 @@ merge.
 - relais worktree `../relais-wt-lofty-river` exists on the same branch name, with no commits.
 - The branch is NOT pushed: `amont land` was refused (behind origin/main, and no implementation review of this tree; none was started because of the stop).
 - 2026-12-23, resumed by a relaunch: rebased, F4b implementation review run (approve-with-changes: a missing help-wrap note, applied), then `amont land`, the PR and Phase 1 from "merge on green".
+
+- 2026-12-23, later: Phase 1 done (greenspotter#112, v0.24.0 released, every
+  job `success`; two macOS builds needed one rerun each, never started). Phase 2:
+  relais sets 1800 and pins 0.24.0 (relais#1327; departs from the pin non-goal:
+  `make lint-tools` requires the exact version, so the host upgrade broke local lint); three cold runs exit 0 in 212, 209 and 174 s
+  (a fourth, after the merge, in 206 s),
+  none at load 24 or more at both ends, so Phase 3 waits (ticket `## Handoff`).
+- 2026-12-24: loaded cold run in relais at origin/main c49978c0f, load 73.2 →
+  33.3, exit 0 in 248 s at limit 1800 (margin 1552 s); 1800 kept, ticket closed.
 
 ## Verification
 
