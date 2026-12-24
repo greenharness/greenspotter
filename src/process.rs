@@ -75,15 +75,7 @@ pub(crate) fn run_bytes(
     dir: &Path,
     deadline: Duration,
 ) -> Result<Vec<u8>, Failure> {
-    run_fed(
-        program,
-        args,
-        dir,
-        deadline,
-        None,
-        Keep::First(KEPT_ANSWER_BYTES),
-        Keep::First(KEPT_STDERR_BYTES),
-    )
+    run_fed(program, args, dir, deadline, None, KEPT_ANSWER_BYTES)
 }
 
 /// The same as `run_bytes`, with `input` written to the program's standard
@@ -96,25 +88,18 @@ pub(crate) fn run_with_input(
     deadline: Duration,
     input: Vec<u8>,
 ) -> Result<Vec<u8>, Failure> {
-    run_fed(
-        program,
-        args,
-        dir,
-        deadline,
-        Some(input),
-        Keep::First(KEPT_ANSWER_BYTES),
-        Keep::First(KEPT_STDERR_BYTES),
-    )
+    run_fed(program, args, dir, deadline, Some(input), KEPT_ANSWER_BYTES)
 }
 
+/// Runs a program whose stdout is the answer; one longer than `answer_cap`
+/// bytes is a failure.
 fn run_fed(
     program: &str,
     args: &[&str],
     dir: &Path,
     deadline: Duration,
     input: Option<Vec<u8>>,
-    keep_stdout: Keep,
-    keep_stderr: Keep,
+    answer_cap: usize,
 ) -> Result<Vec<u8>, Failure> {
     match launch(
         program,
@@ -122,8 +107,8 @@ fn run_fed(
         dir,
         deadline,
         input,
-        keep_stdout,
-        keep_stderr,
+        Keep::First(answer_cap),
+        Keep::First(KEPT_STDERR_BYTES),
     )? {
         Finished::TimedOut { .. } => Err(timed_out(program, deadline)),
         Finished::PipeHeld { status, .. } => Err(Failure::Failed(pipe_held(program, status))),
@@ -139,13 +124,13 @@ fn run_fed(
                     "`{program}` failed ({status}): {first}"
                 )));
             }
-            match keep_stdout {
-                Keep::First(cap) if printed.dropped > 0 => Err(Failure::Failed(format!(
+            if printed.dropped > 0 {
+                return Err(Failure::Failed(format!(
                     "`{program}` printed more than {}, the most greenspotter keeps",
-                    describe_bytes(cap)
-                ))),
-                Keep::Nothing | Keep::First(_) | Keep::Last(_) => Ok(printed.bytes),
+                    describe_bytes(answer_cap)
+                )));
             }
+            Ok(printed.bytes)
         }
     }
 }
@@ -569,15 +554,14 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn shell(script: &str, keep_stdout: Keep) -> Result<Vec<u8>, Failure> {
+    fn shell(script: &str, answer_cap: usize) -> Result<Vec<u8>, Failure> {
         run_fed(
             "/bin/sh",
             &["-c", script],
             Path::new("."),
             DEADLINE,
             None,
-            keep_stdout,
-            Keep::First(KEPT_STDERR_BYTES),
+            answer_cap,
         )
     }
 
@@ -601,19 +585,19 @@ mod tests {
     #[test]
     fn an_answer_over_its_cap_is_a_failure_and_not_a_cut_answer() {
         assert_eq!(
-            shell("printf abcdefgh", Keep::First(4)),
+            shell("printf abcdefgh", 4),
             Err(Failure::Failed(
                 "`/bin/sh` printed more than 4 bytes, the most greenspotter keeps".to_string()
             ))
         );
-        assert_eq!(shell("printf abcd", Keep::First(4)), Ok(b"abcd".to_vec()));
+        assert_eq!(shell("printf abcd", 4), Ok(b"abcd".to_vec()));
     }
 
     #[cfg(unix)]
     #[test]
     fn a_failed_program_over_its_answer_cap_reports_its_failure() {
         assert_eq!(
-            shell("printf abcdefgh; echo boom >&2; exit 1", Keep::First(4)),
+            shell("printf abcdefgh; echo boom >&2; exit 1", 4),
             Err(Failure::Failed(
                 "`/bin/sh` failed (exit status: 1): boom".to_string()
             ))
