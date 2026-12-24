@@ -26,19 +26,21 @@ that sets it, and the measured cold-build time against the limit chosen.
 
 - Released: greenspotter v0.24.0 (greenspotter#112, tag on c155ccd), with
   four archives, `SHA256SUMS`, npm and the tap; this host runs 0.24.0.
-- relais (fredericrous/relais#1327): `build_timeout_seconds = 1800` on its
-  `[[cli.programs]]` entry,
-  and its greenspotter pin moved to 0.24.0 (`make lint-tools` requires the
+- relais (fredericrous/relais#1327, merged 2026-12-24 as 1d3daa4):
+  `build_timeout_seconds = 1800` on its `[[cli.programs]]` entry, and its
+  greenspotter pin moved to 0.24.0 (`make lint-tools` requires the
   exact version, so the host upgrade had broken local `make lint`). See
   relais `docs/plans/2026-12-23-cli-probe-build-limit.md`.
 - Measured, cold, `cargo` jobs 4: 212 s (load 15.0 → 15.4) and 209 s
   (28.4 → 17.2) at limit 86400; 174 s (23.1 → 15.0) at the committed 1800,
   stderr `limit 1800 s`, margin 1626 s. 3 × 212 = 636 → 1200 → floor 1800.
+  After the merge, at relais origin/main: 206 s (25.9 → 13.7), exit 0, stderr
+  `limit 1800 s`, margin 1594 s.
 - Open: the plan requires a 1-min load of at least 24 at both ends of a
-  cold run; none held it. Next: when `sysctl -n vm.loadavg` reads 24 or
+  cold run; none of the four held it. Next: when `sysctl -n vm.loadavg` reads 24 or
   more, run a cold `greenspotter cli-probe` in a new relais worktree at
-  origin/main once relais#1327 is merged (no `target/`), with `uptime`
-  before and after, and require load 24 or more at both ends and exit 0.
+  origin/main (no `target/`), with `uptime` before and after, and require
+  load 24 or more at both ends and exit 0.
   A wall time of 600 s or less closes the ticket. Over 600 s, commit the new
   value in relais (3 × wall, next 600, cap 9000), then repeat the cold,
   loaded run at it before closing.
