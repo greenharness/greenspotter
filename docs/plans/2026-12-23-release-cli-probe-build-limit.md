@@ -95,6 +95,8 @@ merge.
   `make lint-tools` requires the exact version, so the host upgrade broke local lint); three cold runs exit 0 in 212, 209 and 174 s
   (a fourth, after the merge, in 206 s),
   none at load 24 or more at both ends, so Phase 3 waits (ticket `## Handoff`).
+- 2026-12-24: loaded cold run in relais at origin/main c49978c0f, load 73.2 →
+  33.3, exit 0 in 248 s at limit 1800 (margin 1552 s); 1800 kept, ticket closed.
 
 ## Verification
 

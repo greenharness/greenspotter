@@ -58,4 +58,5 @@ gist: greenspotter v0.24.0 reads `build_timeout_seconds`; relais sets 1800; a co
   (no `target/`) exited 0 in 248 s, 1-min load 73.2 at the start and 33.3 at
   the end (both at least 24), stderr `building target/debug/relais (limit
   1800 s)`, margin 1552 s. At 600 s or less, so the committed 1800 stays, as
-  the plan requires; the earlier unloaded runs were 174 to 212 s.
+  the plan requires; the earlier runs, none at load 24 or more at both
+  ends, took 174 to 212 s.
