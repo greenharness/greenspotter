@@ -154,6 +154,14 @@ end of the build's stderr; after a non-zero status it says ``failed
 and the key does not change them. A greenspotter without the key ignores it and
 keeps 600 s.
 
+Of a build's stderr the last 16 KiB are kept, and its last 20 lines are shown
+with the failure. When earlier bytes were dropped and the oldest kept line is
+among those shown, ``[<N> earlier bytes of stderr dropped]`` stands above them.
+
+Of any other program it runs, greenspotter keeps at most 1 GiB of the answer
+(stdout). A program that exits 0 after printing more is a failure, never a cut
+answer: `` `<program>` printed more than 1024 MiB, the most greenspotter keeps ``.
+
 ## `greenspotter.toml` `[architecture]`
 
 Version token: `greenspotter.contracts/1`. Read through the shared loader

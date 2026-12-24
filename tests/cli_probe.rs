@@ -250,6 +250,22 @@ fn a_failing_build_reports_its_stderr_tail() {
 }
 
 #[test]
+fn a_build_printing_one_huge_line_reports_a_marked_tail_of_it() {
+    let out = declared(&scratch(
+        "build-huge-line",
+        Some("[[cli.programs]]\nname = \"loud-tool\"\nbuild = [\"/bin/sh\", \"-c\", \"head -c 2097152 /dev/zero >&2; exit 1\"]\nrun = [\"/bin/sh\", \"-c\", \"exit 0\"]\n"),
+    ));
+    assert_eq!(out.status.code(), Some(3));
+    assert!(out.stderr.len() < 20 * 1024, "{}", out.stderr.len());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("):\n[2080768 earlier bytes of stderr dropped]\n"),
+        "{}",
+        err.replace('\0', "")
+    );
+}
+
+#[test]
 fn a_program_that_reads_stdin_to_the_end_sees_dev_null_and_answers() {
     let path = fixture(
         "stdin",

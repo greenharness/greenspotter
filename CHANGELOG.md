@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- What greenspotter keeps of a program's output is bounded: of a build's stderr the last 16 KiB, marked when cut, and of an answer 1 GiB, past which a program that succeeded is reported as printing more than greenspotter keeps.
 - A program that exits while a process it started still holds its stdout or stderr open is now reported as that (exit 3 from `cli-probe`, with the stderr read by then for a build), no longer as one that ran past its limit.
 - `greenspotter layers summary` omits the `layers` line, and `layers explain` the `layers, inner first` heading, when the contract declares no layers.
 
