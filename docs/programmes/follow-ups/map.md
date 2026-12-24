@@ -43,6 +43,8 @@ Work noticed while doing something else in greenspotter is a ticket here, and ea
 
 2026-12-23: social-crown closed by greenspotter#114: a program that exits while a descendant holds its output open is `PipeHeld`, with its own message for `cli-probe` builds, checks and `size`; exit statuses unchanged. Filed [bony-gazebo](bony-gazebo-cap-the-bytes-a-program-s-output-keeps-in-proces.md) (cap the bytes a program's output keeps in `src/process.rs`) and [hardy-ibis](hardy-ibis-bound-the-child-wait-after-the-kill-in-process-r.md) (bound the `child.wait()` after the kill), both `holds-until:` markers that predate the change, from its leftovers.
 
+2026-12-24: bony-gazebo closed by greenspotter#117: `src/process.rs` keeps at most 16 KiB of a program's stderr and 1 GiB of an answer, and the `holds-until:` marker is removed; exit statuses unchanged. Its leftovers are none, so nothing is filed.
+
 ## Not yet specified
 
 ## Out of scope
