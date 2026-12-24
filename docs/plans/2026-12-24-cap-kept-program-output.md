@@ -11,7 +11,7 @@ plan-id: p-01MAK6JJ04XXM68T8YCX6P3RPK
 ## Review panel
 
 👉 **Decide:** none — approve if a build's last 16 KiB of stderr is enough (decided-by: agent).
-📍 greenspotter · 1 phase · next: Phase 1. Panel: backend, lang:rust, tui, unix (sonnet). ⚠ codex: usage limit until 2026-12-26.
+📍 greenspotter · Phase 1 done · next: merge. Panel: backend, lang:rust, tui, unix (sonnet). ⚠ codex: usage limit until 2026-12-26.
 **Changed by review:** ring buffer; stderr cap 1 MiB → 16 KiB; the marker is decided in `stderr_tail`.
 **Verdicts:** 4 approve-with-changes, then 3 approve and 1 approve-with-changes; 1 carried; words 630 → 826 (×1.31); remove 0, merge 0.
 
@@ -60,8 +60,8 @@ The map has no `## Goal anchor`.
   - `run`, `run_bytes`, `run_with_input`: the first `KEPT_ANSWER_BYTES` (1 GiB)
     of stdout and the first `KEPT_STDERR_BYTES` of stderr, whose first line is
     what a failure shows.
-- `run_fed` and `launch` take what to keep of each stream; the entry points pass
-  the constants.
+- `launch` takes what to keep of each stream; `run_fed` takes the answer's cap,
+  which the entry points pass.
 - A build's stderr comes back with the number of bytes dropped before it.
   `stderr_tail` still shows the last 20 lines, now of at most 16 KiB, so one huge
   line cannot scroll the message away. When the oldest kept line is among those
@@ -132,6 +132,20 @@ the debug binary, against the installed v0.24.0:
   limit → exit 3, and peak
   resident memory from `/usr/bin/time -l` under 50 MiB, against hundreds of MiB
   before the change.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes, then Delta approve-with-changes; its one plan wording fix is made here (78k + 34k tokens, 46 s + 25 s).
+- backend: approve (56k, 54 s).
+- lang:rust: approve-with-changes, then approve; `run_fed` takes only the answer's cap (55k + 18k, 31 s + 10 s).
+- unix: approve (45k, 36 s).
+- deliberate: `stderr` and `dropped` stay two fields of `EndedWithStderr`; two fields and one consumer need no struct.
+
+## Outcome
+
+A program that never stops writing no longer grows greenspotter's memory without
+limit. The one other `holds-until:` wait in `src/process.rs`, the
+`child.wait()` after the kill, is ticket hardy-ibis.
 
 ## Full reviews (reference)
 
