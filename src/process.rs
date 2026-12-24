@@ -5,7 +5,14 @@
 //! reported as a held pipe and the 1 s is never paid twice. A program still running at the deadline
 //! (`TimedOut`) is told apart from one that exited while its output was still held open at that end
 //! (`PipeHeld`).
+//!
+//! Every stream is read to its end, so no program blocks on a full pipe, but only a bounded part of it
+//! is kept and the rest is counted and dropped: of an answer, the first `KEPT_ANSWER_BYTES` (1 GiB) of
+//! stdout (a program that succeeds after printing more is a failure, never a cut answer) and the first
+//! `KEPT_STDERR_BYTES` (16 KiB) of stderr; of a run whose stderr is reported, its last
+//! `KEPT_STDERR_BYTES`; of a run judged by its status alone, nothing.
 
+use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
@@ -17,6 +24,18 @@ pub(crate) const DEADLINE: Duration = Duration::from_secs(30);
 const KILLED_STDERR_WAIT: Duration = Duration::from_secs(1);
 const EXITED_PIPE_WAIT: Duration = Duration::from_secs(1);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
+const KEPT_ANSWER_BYTES: usize = 1024 * 1024 * 1024;
+const KEPT_STDERR_BYTES: usize = 16 * 1024;
+
+/// What of a stream is kept in memory; the rest is read and dropped.
+#[derive(Clone, Copy)]
+enum Keep {
+    Nothing,
+    /// At most this many bytes from the start.
+    First(usize),
+    /// At most this many bytes from the end.
+    Last(usize),
+}
 
 /// Why a program gave no answer.
 #[derive(Debug, PartialEq, Eq)]
@@ -56,7 +75,7 @@ pub(crate) fn run_bytes(
     dir: &Path,
     deadline: Duration,
 ) -> Result<Vec<u8>, Failure> {
-    run_fed(program, args, dir, deadline, None)
+    run_fed(program, args, dir, deadline, None, KEPT_ANSWER_BYTES)
 }
 
 /// The same as `run_bytes`, with `input` written to the program's standard
@@ -69,17 +88,28 @@ pub(crate) fn run_with_input(
     deadline: Duration,
     input: Vec<u8>,
 ) -> Result<Vec<u8>, Failure> {
-    run_fed(program, args, dir, deadline, Some(input))
+    run_fed(program, args, dir, deadline, Some(input), KEPT_ANSWER_BYTES)
 }
 
+/// Runs a program whose stdout is the answer; one longer than `answer_cap`
+/// bytes is a failure.
 fn run_fed(
     program: &str,
     args: &[&str],
     dir: &Path,
     deadline: Duration,
     input: Option<Vec<u8>>,
+    answer_cap: usize,
 ) -> Result<Vec<u8>, Failure> {
-    match launch(program, args, dir, deadline, input)? {
+    match launch(
+        program,
+        args,
+        dir,
+        deadline,
+        input,
+        Keep::First(answer_cap),
+        Keep::First(KEPT_STDERR_BYTES),
+    )? {
         Finished::TimedOut { .. } => Err(timed_out(program, deadline)),
         Finished::PipeHeld { status, .. } => Err(Failure::Failed(pipe_held(program, status))),
         Finished::Exited {
@@ -88,13 +118,19 @@ fn run_fed(
             complained,
         } => {
             if !status.success() {
-                let complaint = String::from_utf8_lossy(&complained);
+                let complaint = String::from_utf8_lossy(&complained.bytes);
                 let first = complaint.lines().next().unwrap_or("").trim();
                 return Err(Failure::Failed(format!(
                     "`{program}` failed ({status}): {first}"
                 )));
             }
-            Ok(printed)
+            if printed.dropped > 0 {
+                return Err(Failure::Failed(format!(
+                    "`{program}` printed more than {}, the most greenspotter keeps",
+                    describe_bytes(answer_cap)
+                )));
+            }
+            Ok(printed.bytes)
         }
     }
 }
@@ -116,67 +152,93 @@ pub(crate) fn run_status(
     dir: &Path,
     deadline: Duration,
 ) -> Result<Ended, Failure> {
-    Ok(match launch(program, args, dir, deadline, None)? {
+    let finished = launch(
+        program,
+        args,
+        dir,
+        deadline,
+        None,
+        Keep::Nothing,
+        Keep::Nothing,
+    )?;
+    Ok(match finished {
         Finished::TimedOut { .. } => Ended::TimedOut,
         Finished::PipeHeld { status, .. } => Ended::PipeHeld(status),
         Finished::Exited { status, .. } => Ended::Exited(status),
     })
 }
 
-/// How a program ended, with what it wrote to standard error.
+/// How a program ended, with the last of what it wrote to standard error;
+/// `dropped` counts the bytes written before `stderr` that were not kept.
 pub(crate) enum EndedWithStderr {
     Exited {
         status: ExitStatus,
         stderr: String,
+        dropped: u64,
     },
     /// Exited, but its stdout or stderr was still held open; `stderr` is what
     /// had been read by then.
     PipeHeld {
         status: ExitStatus,
         stderr: String,
+        dropped: u64,
     },
     TimedOut {
         stderr: String,
+        dropped: u64,
     },
 }
 
-/// The same as `run_status`, keeping the program's standard error (lossy
-/// UTF-8) instead of discarding it.
+/// The same as `run_status`, keeping the last `KEPT_STDERR_BYTES` of the
+/// program's standard error (lossy UTF-8) instead of discarding it.
 pub(crate) fn run_status_with_stderr(
     program: &str,
     args: &[&str],
     dir: &Path,
     deadline: Duration,
 ) -> Result<EndedWithStderr, Failure> {
-    Ok(match launch(program, args, dir, deadline, None)? {
+    let finished = launch(
+        program,
+        args,
+        dir,
+        deadline,
+        None,
+        Keep::Nothing,
+        Keep::Last(KEPT_STDERR_BYTES),
+    )?;
+    let text = |kept: &Kept| String::from_utf8_lossy(&kept.bytes).into_owned();
+    Ok(match finished {
         Finished::TimedOut { complained } => EndedWithStderr::TimedOut {
-            stderr: String::from_utf8_lossy(&complained).into_owned(),
+            stderr: text(&complained),
+            dropped: complained.dropped,
         },
         Finished::PipeHeld { status, complained } => EndedWithStderr::PipeHeld {
             status,
-            stderr: String::from_utf8_lossy(&complained).into_owned(),
+            stderr: text(&complained),
+            dropped: complained.dropped,
         },
         Finished::Exited {
             status, complained, ..
         } => EndedWithStderr::Exited {
             status,
-            stderr: String::from_utf8_lossy(&complained).into_owned(),
+            stderr: text(&complained),
+            dropped: complained.dropped,
         },
     })
 }
 
 enum Finished {
     TimedOut {
-        complained: Vec<u8>,
+        complained: Kept,
     },
     PipeHeld {
         status: ExitStatus,
-        complained: Vec<u8>,
+        complained: Kept,
     },
     Exited {
         status: ExitStatus,
-        printed: Vec<u8>,
-        complained: Vec<u8>,
+        printed: Kept,
+        complained: Kept,
     },
 }
 
@@ -186,6 +248,8 @@ fn launch(
     dir: &Path,
     deadline: Duration,
     input: Option<Vec<u8>>,
+    keep_stdout: Keep,
+    keep_stderr: Keep,
 ) -> Result<Finished, Failure> {
     let mut child = Command::new(program)
         .args(args)
@@ -213,8 +277,8 @@ fn launch(
             stdin.write_all(&input).ok();
         });
     }
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
+    let stdout = drain(child.stdout.take(), keep_stdout);
+    let stderr = drain(child.stderr.take(), keep_stderr);
     let started = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -230,9 +294,9 @@ fn launch(
                 // holding it open leaves nothing to report.
                 let collected = stderr.collect(Instant::now() + KILLED_STDERR_WAIT);
                 let complained = if collected.closed {
-                    collected.bytes
+                    collected.kept
                 } else {
-                    Vec::new()
+                    Kept::default()
                 };
                 return Ok(Finished::TimedOut { complained });
             }
@@ -252,13 +316,13 @@ fn launch(
     if !(printed.closed && complained.closed) {
         return Ok(Finished::PipeHeld {
             status,
-            complained: complained.bytes,
+            complained: complained.kept,
         });
     }
     Ok(Finished::Exited {
         status,
-        printed: printed.bytes,
-        complained: complained.bytes,
+        printed: printed.kept,
+        complained: complained.kept,
     })
 }
 
@@ -290,17 +354,66 @@ fn describe(deadline: Duration) -> String {
     }
 }
 
+/// A byte cap in MiB from one MiB up, in bytes below it, as `describe` does
+/// for a deadline.
+fn describe_bytes(cap: usize) -> String {
+    const MIB: usize = 1024 * 1024;
+    if cap < MIB {
+        format!("{cap} bytes")
+    } else {
+        format!("{} MiB", cap / MIB)
+    }
+}
+
+/// What was kept of a stream, and how many of its bytes were not.
+#[derive(Default)]
+struct Kept {
+    bytes: Vec<u8>,
+    dropped: u64,
+}
+
+/// What a drain holds while it reads: a ring, so that dropping from the front
+/// of a full tail does not shift the rest.
+#[derive(Default)]
+struct Held {
+    bytes: VecDeque<u8>,
+    dropped: u64,
+}
+
+impl Held {
+    /// Takes in `chunk`, never holding more than the cap `keep` names.
+    fn push(&mut self, chunk: &[u8], keep: Keep) {
+        let dropped = match keep {
+            Keep::Nothing => chunk.len(),
+            Keep::First(cap) => {
+                let taken = chunk.len().min(cap.saturating_sub(self.bytes.len()));
+                self.bytes.extend(&chunk[..taken]);
+                chunk.len() - taken
+            }
+            Keep::Last(cap) => {
+                let skipped = chunk.len().saturating_sub(cap);
+                let added = &chunk[skipped..];
+                let evicted = (self.bytes.len() + added.len()).saturating_sub(cap);
+                self.bytes.drain(..evicted);
+                self.bytes.extend(added);
+                skipped + evicted
+            }
+        };
+        self.dropped += dropped as u64;
+    }
+}
+
 /// A stream being read on a thread of its own.
 struct Drain {
     /// What has been read so far; `None` once the reader has taken it.
-    buffer: Arc<Mutex<Option<Vec<u8>>>>,
+    buffer: Arc<Mutex<Option<Held>>>,
     /// Signalled once, at the end of the stream.
     ended: mpsc::Receiver<()>,
 }
 
 /// What a drain had read when it was collected.
 struct Collected {
-    bytes: Vec<u8>,
+    kept: Kept,
     /// Whether the stream had reached its end.
     closed: bool,
 }
@@ -312,23 +425,25 @@ impl Drain {
     fn collect(self, end: Instant) -> Collected {
         let left = end.saturating_duration_since(Instant::now());
         let closed = self.ended.recv_timeout(left).is_ok();
-        let bytes = self
+        let held = self
             .buffer
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take()
             .unwrap_or_default();
-        Collected { bytes, closed }
+        let kept = Kept {
+            bytes: held.bytes.into(),
+            dropped: held.dropped,
+        };
+        Collected { kept, closed }
     }
 }
 
-/// Reads a stream to its end on a thread.
-fn drain<R: Read + Send + 'static>(stream: Option<R>) -> Drain {
+/// Reads a stream to its end on a thread, keeping what `keep` says.
+fn drain<R: Read + Send + 'static>(stream: Option<R>, keep: Keep) -> Drain {
     let (sender, ended) = mpsc::channel();
-    let buffer = Arc::new(Mutex::new(Some(Vec::new())));
+    let buffer = Arc::new(Mutex::new(Some(Held::default())));
     let shared = Arc::clone(&buffer);
-    // holds-until: a program prints more than memory can hold before its limit;
-    // cap the bytes kept after.
     thread::spawn(move || {
         if let Some(mut stream) = stream {
             let mut chunk = [0; 8192];
@@ -337,8 +452,8 @@ fn drain<R: Read + Send + 'static>(stream: Option<R>) -> Drain {
                     Ok(0) => break,
                     Ok(read) => {
                         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                        if let Some(text) = held.as_mut() {
-                            text.extend_from_slice(&chunk[..read]);
+                        if let Some(held) = held.as_mut() {
+                            held.push(&chunk[..read], keep);
                         }
                     }
                     Err(cause) if cause.kind() == std::io::ErrorKind::Interrupted => {}
@@ -390,5 +505,119 @@ mod tests {
             Duration::from_secs(1),
         );
         assert!(matches!(answer, Err(Failure::Missing(_))));
+    }
+
+    fn drained(input: &[u8], keep: Keep) -> Kept {
+        let stream = std::io::Cursor::new(input.to_vec());
+        let collected = drain(Some(stream), keep).collect(Instant::now() + DEADLINE);
+        assert!(collected.closed);
+        collected.kept
+    }
+
+    #[test]
+    fn a_tail_keeps_the_last_bytes_and_counts_the_dropped_ones() {
+        let kept = drained(b"abcdefgh", Keep::Last(3));
+        assert_eq!((kept.bytes, kept.dropped), (b"fgh".to_vec(), 5));
+    }
+
+    #[test]
+    fn a_head_keeps_the_first_bytes_and_counts_the_dropped_ones() {
+        let kept = drained(b"abcdefgh", Keep::First(3));
+        assert_eq!((kept.bytes, kept.dropped), (b"abc".to_vec(), 5));
+    }
+
+    #[test]
+    fn nothing_keeps_no_byte() {
+        let kept = drained(b"abcdefgh", Keep::Nothing);
+        assert_eq!((kept.bytes, kept.dropped), (Vec::new(), 8));
+    }
+
+    #[test]
+    fn a_stream_of_exactly_the_cap_loses_nothing() {
+        for keep in [Keep::First(8), Keep::Last(8)] {
+            let kept = drained(b"abcdefgh", keep);
+            assert_eq!((kept.bytes, kept.dropped), (b"abcdefgh".to_vec(), 0));
+        }
+    }
+
+    #[test]
+    fn what_is_held_never_passes_the_cap() {
+        for (keep, last) in [(Keep::First(4), b"abcd"), (Keep::Last(4), b"hijk")] {
+            let mut held = Held::default();
+            for chunk in [&b"abc"[..], b"de", b"fghij", b"", b"k"] {
+                held.push(chunk, keep);
+                assert!(held.bytes.len() <= 4);
+            }
+            assert_eq!(held.dropped, 7);
+            assert_eq!(Vec::from(held.bytes), last);
+        }
+    }
+
+    #[cfg(unix)]
+    fn shell(script: &str, answer_cap: usize) -> Result<Vec<u8>, Failure> {
+        run_fed(
+            "/bin/sh",
+            &["-c", script],
+            Path::new("."),
+            DEADLINE,
+            None,
+            answer_cap,
+        )
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_build_s_stderr_keeps_its_last_16_kib_and_counts_the_rest() {
+        let script = "head -c 3145728 /dev/zero >&2; printf '\\nlast\\n' >&2";
+        let ended = run_status_with_stderr("/bin/sh", &["-c", script], Path::new("."), DEADLINE);
+        let Ok(EndedWithStderr::Exited {
+            stderr, dropped, ..
+        }) = ended
+        else {
+            panic!("the shell must exit");
+        };
+        assert_eq!(stderr.len(), 16 * 1024);
+        assert_eq!(dropped, 3_145_728 + 6 - 16 * 1024);
+        assert!(stderr.ends_with("\nlast\n"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_answer_over_its_cap_is_a_failure_and_not_a_cut_answer() {
+        assert_eq!(
+            shell("printf abcdefgh", 4),
+            Err(Failure::Failed(
+                "`/bin/sh` printed more than 4 bytes, the most greenspotter keeps".to_string()
+            ))
+        );
+        assert_eq!(shell("printf abcd", 4), Ok(b"abcd".to_vec()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_program_over_its_answer_cap_reports_its_failure() {
+        assert_eq!(
+            shell("printf abcdefgh; echo boom >&2; exit 1", 4),
+            Err(Failure::Failed(
+                "`/bin/sh` failed (exit status: 1): boom".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn the_answer_cap_is_described_in_mib() {
+        assert_eq!(describe_bytes(KEPT_ANSWER_BYTES), "1024 MiB");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_first_stderr_line_is_shown_however_much_follows() {
+        let script = "echo first >&2; head -c 1048576 /dev/zero >&2; exit 1";
+        assert_eq!(
+            run("/bin/sh", &["-c", script], Path::new("."), DEADLINE),
+            Err(Failure::Failed(
+                "`/bin/sh` failed (exit status: 1): first".to_string()
+            ))
+        );
     }
 }

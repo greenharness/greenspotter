@@ -162,25 +162,31 @@ fn build(declared: &Declared, entry: usize, file: &str, root: &Path) -> Result<(
     );
     match process::run_status_with_stderr(&declared.build[0], &arguments, root, limit) {
         Ok(process::EndedWithStderr::Exited { status, .. }) if status.success() => Ok(()),
-        Ok(process::EndedWithStderr::Exited { status, stderr }) => {
-            Err(Failure::CouldNotRun(format!(
-                "the build of `{}` failed ({status}){}",
-                declared.name,
-                stderr_tail(&stderr)
-            )))
-        }
-        Ok(process::EndedWithStderr::PipeHeld { status, stderr }) => {
+        Ok(process::EndedWithStderr::Exited {
+            status,
+            stderr,
+            dropped,
+        }) => Err(Failure::CouldNotRun(format!(
+            "the build of `{}` failed ({status}){}",
+            declared.name,
+            stderr_tail(&stderr, dropped)
+        ))),
+        Ok(process::EndedWithStderr::PipeHeld {
+            status,
+            stderr,
+            dropped,
+        }) => Err(Failure::CouldNotRun(format!(
+            "{}{}",
+            held_build_message(&declared.name, status, limit, entry, file),
+            stderr_tail(&stderr, dropped)
+        ))),
+        Ok(process::EndedWithStderr::TimedOut { stderr, dropped }) => {
             Err(Failure::CouldNotRun(format!(
                 "{}{}",
-                held_build_message(&declared.name, status, limit, entry, file),
-                stderr_tail(&stderr)
+                timeout_message(&declared.name, limit, entry, file),
+                stderr_tail(&stderr, dropped)
             )))
         }
-        Ok(process::EndedWithStderr::TimedOut { stderr }) => Err(Failure::CouldNotRun(format!(
-            "{}{}",
-            timeout_message(&declared.name, limit, entry, file),
-            stderr_tail(&stderr)
-        ))),
         Err(failure) => Err(Failure::CouldNotRun(format!(
             "the build of `{}` could not start: {}",
             declared.name,
@@ -250,14 +256,16 @@ fn build_limit(configured: &toml::Value) -> Result<Duration, String> {
 }
 
 /// The last lines of a build's standard error, ready to append to a message;
-/// empty when the build printed nothing there.
-fn stderr_tail(stderr: &str) -> String {
-    // Read from the end: a build that never stops writing leaves a very long text.
+/// empty when the build printed nothing there. `dropped` bytes came before
+/// `stderr`; a marker says so when its oldest line is among those shown.
+fn stderr_tail(stderr: &str, dropped: u64) -> String {
     let mut lines: Vec<&str> = stderr.lines().rev().take(BUILD_STDERR_TAIL_LINES).collect();
     lines.reverse();
     let tail = lines.join("\n");
     if tail.is_empty() {
         String::new()
+    } else if dropped > 0 && stderr.lines().nth(BUILD_STDERR_TAIL_LINES).is_none() {
+        format!(":\n[{dropped} earlier bytes of stderr dropped]\n{tail}")
     } else {
         format!(":\n{tail}")
     }
@@ -402,6 +410,34 @@ mod tests {
             "`demo --help` exited (exit status: 0), but a process it started still held its \
              output open after 10 s; redirect that process's output and stop the one still running"
         );
+    }
+
+    fn numbered(lines: usize) -> String {
+        (1..=lines).map(|line| format!("line {line}\n")).collect()
+    }
+
+    #[test]
+    fn a_cut_stderr_shown_from_its_oldest_kept_line_is_marked() {
+        let shown = stderr_tail(&numbered(20), 7);
+        assert_eq!(
+            shown,
+            format!(
+                ":\n[7 earlier bytes of stderr dropped]\n{}",
+                numbered(20).trim_end()
+            )
+        );
+    }
+
+    #[test]
+    fn a_stderr_with_kept_lines_left_out_is_not_marked() {
+        let shown = stderr_tail(&numbered(21), 7);
+        assert!(shown.starts_with(":\nline 2\n"), "{shown}");
+        assert!(!shown.contains("dropped"), "{shown}");
+    }
+
+    #[test]
+    fn a_whole_stderr_is_not_marked() {
+        assert_eq!(stderr_tail("boom\n", 0), ":\nboom");
     }
 
     #[test]
