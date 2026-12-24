@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/bony-gazebo-cap-the-bytes-a-program-s-output-keeps-in-proces
 repos: [greenspotter]
 adrs: []
@@ -81,7 +81,7 @@ The map has no `## Goal anchor`.
 
 ## Phases
 
-- [ ] Phase 1 — bound what each stream keeps: `src/process.rs`,
+- [x] Phase 1 — bound what each stream keeps: `src/process.rs`,
   `src/cli_probe.rs`, `tests/cli_probe.rs`, `docs/formats.md`, `CHANGELOG.md`
 
 ## Decision log
@@ -93,8 +93,23 @@ The map has no `## Goal anchor`.
   `git cat-file --batch` would parse as a smaller or broken tree. 1 GiB is
   assumed far above any real answer (not measured); a repository that exceeds it
   now gets an error naming the cap (decided-by: agent, ADR-0080).
+- 2026-12-24 — the vendored `.adr/packs/decisions.pack` was behind, so its refresh
+  rides this branch as its own commit, as worktree-task's Start asks.
+- 2026-12-24 — `run_fed` takes only the answer's cap, not two `Keep` values: no
+  caller can then ask for a cut answer (implementation review).
 
 ## Verification
+
+Observed on 2026-12-24 (macOS). `cargo test` passed whole in the relais run
+(run-6635a1c84aa72-119b5, accepted), fmt and clippy clean. Each unit and
+`tests/cli_probe.rs` item below has its test, and passes. The hand checks ran
+the debug binary, against the installed v0.24.0:
+
+| hand check | expected | v0.24.0 | this change |
+|---|---|---|---|
+| build `yes >&2`, 5 s limit | exit 3, under 50 MiB | exit 3, 6232 MB | exit 3, 2.9 MB |
+| build `yes`, 5 s limit | exit 3, under 50 MiB | exit 3, 1075 MB | exit 3, 2.8 MB |
+| fake `git` printing 1 GiB + 1 byte, `candidates --base main` | exit 3 naming 1024 MiB | not run | exit 3, "`git` printed more than 1024 MiB, the most greenspotter keeps", 1076 MB peak |
 
 - Unit, small caps on an in-memory stream: a tail keeps the last bytes and
   counts the dropped ones; a head keeps the first; `Nothing` keeps none; at the
