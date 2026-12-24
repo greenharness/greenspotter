@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/lofty-river-release-the-cli-probe-build-limit-and-set-it-in
 repos: [greenspotter, relais]
 adrs: []
@@ -41,8 +41,8 @@ it, set it in relais, and record one cold build on a loaded host.
 ## Phases
 
 - [x] Phase 1 — release greenspotter v0.24.0: `Cargo.toml`, `Cargo.lock`, `npm/eslint-config/package.json`, `npm/eslint-config/package-lock.json`, `CHANGELOG.md`
-- [ ] Phase 2 — upgrade the host, measure, set the limit in relais: `greenspotter.toml`
-- [ ] Phase 3 — close the ticket: `docs/programmes/follow-ups/lofty-river-release-the-cli-probe-build-limit-and-set-it-in.md`
+- [x] Phase 2 — upgrade the host, measure, set the limit in relais: `greenspotter.toml`
+- [x] Phase 3 — close the ticket: `docs/programmes/follow-ups/lofty-river-release-the-cli-probe-build-limit-and-set-it-in.md`
 
 Phase 1 bumps what the release guard compares, plus `Cargo.lock` and the npm
 lock (both version fields, which no check reads), and heads the Unreleased notes

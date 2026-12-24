@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["greenspotter", "relais"]
 +++
@@ -44,3 +44,18 @@ that sets it, and the measured cold-build time against the limit chosen.
   A wall time of 600 s or less closes the ticket. Over 600 s, commit the new
   value in relais (3 × wall, next 600, cap 9000), then repeat the cold,
   loaded run at it before closing.
+
+## Resolution
+
+gist: greenspotter v0.24.0 reads `build_timeout_seconds`; relais sets 1800; a cold build at load 73 → 33 took 248 s.
+
+- Released: greenspotter v0.24.0 (greenspotter#112), every release job
+  `success`; this host runs 0.24.0.
+- Set: relais `greenspotter.toml` `build_timeout_seconds = 1800`
+  (fredericrous/relais#1327, merge commit c4bca0d), pin moved to 0.24.0.
+- Measured, loaded (2026-12-24, 12 cores, `cargo` jobs 4): a cold
+  `greenspotter cli-probe` in a new relais worktree at origin/main c49978c0f
+  (no `target/`) exited 0 in 248 s, 1-min load 73.2 at the start and 33.3 at
+  the end (both at least 24), stderr `building target/debug/relais (limit
+  1800 s)`, margin 1552 s. At 600 s or less, so the committed 1800 stays, as
+  the plan requires; the earlier unloaded runs were 174 to 212 s.
