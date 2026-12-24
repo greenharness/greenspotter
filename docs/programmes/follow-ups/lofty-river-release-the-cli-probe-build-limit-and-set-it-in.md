@@ -26,7 +26,7 @@ that sets it, and the measured cold-build time against the limit chosen.
 
 - Released: greenspotter v0.24.0 (greenspotter#112, tag on c155ccd), with
   four archives, `SHA256SUMS`, npm and the tap; this host runs 0.24.0.
-- relais (fredericrous/relais#1327, merged 2026-12-24 as 1d3daa4):
+- relais (fredericrous/relais#1327, merged 2026-12-24, merge commit c4bca0d):
   `build_timeout_seconds = 1800` on its `[[cli.programs]]` entry, and its
   greenspotter pin moved to 0.24.0 (`make lint-tools` requires the
   exact version, so the host upgrade had broken local `make lint`). See
