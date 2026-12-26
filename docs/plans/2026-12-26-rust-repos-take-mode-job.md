@@ -12,3 +12,11 @@ Part of [The Rust repositories take the mode job](https://github.com/fredericrou
 ## Code review
 
 - greenspotter: platform (the rest left out: a workflow and one make variable)
+
+The branch also refreshes the vendored decisions pack, behind when it started: a
+refresh rides the change at hand, never a sweep of its own.
+
+## Implementation review
+
+- implementation-review: approve-with-changes twice; every finding fixed (one target list for CI and `make check`, the broken-test evidence, the plan's command). 114k tokens, 74 s.
+- platform: approve, no finding. 65k tokens, 36 s.
