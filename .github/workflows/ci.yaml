@@ -166,7 +166,7 @@ jobs:
       # rnd: `make check` in two steps, so a lint error and a red test are
       # told apart; `-k` runs every target after one fails.
       - if: ${{ needs.mode.outputs.mode == 'rnd' }}
-        run: make -k toolchain lint rules bump-tap npm-test
+        run: make -k check-except-test
       # rnd: the only run of this suite, so no attestation skips it; every
       # failure, in a log that main-tests reads. It runs after a red step above,
       # so the status names the red tests too.

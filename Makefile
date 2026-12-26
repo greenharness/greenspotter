@@ -2,13 +2,15 @@
 # reads the pin, so `make check` lints with the clippy CI uses.
 CARGO := $(shell command -v rustup >/dev/null 2>&1 && test -x "$(HOME)/.cargo/bin/cargo" && echo "$(HOME)/.cargo/bin/cargo" || echo cargo)
 
-.PHONY: all check lint test rules bump-tap npm-test build fmt toolchain msrv
+.PHONY: all check check-except-test lint test rules bump-tap npm-test build fmt toolchain msrv
 
 all: check
 
-## What CI's `rust` job runs, in the order it runs it; its `msrv` job runs
-## `make msrv`.
-check: toolchain lint test rules bump-tap npm-test
+## What CI's `rust` job runs, on main in project mode `rnd` as two steps, so that
+## a lint error and a red test are told apart; its `msrv` job runs `make msrv`.
+check: check-except-test test
+
+check-except-test: toolchain lint rules bump-tap npm-test
 
 toolchain:
 	@echo "using: $$($(CARGO) --version)  (pinned: $$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml))"
