@@ -17,8 +17,9 @@ lint:
 	$(CARGO) fmt --all --check
 	$(CARGO) clippy --all-targets -- -D warnings
 
+## CI's main run passes --no-fail-fast here, to name every red test.
 test:
-	$(CARGO) test
+	$(CARGO) test $(CARGO_TEST_FLAGS)
 
 ## The embedded ast-grep rules against their fixtures. The version is the one
 ## `greenspotter check` demands, written once in AST_GREP_VERSION. Locally a
