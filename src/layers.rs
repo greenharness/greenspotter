@@ -301,9 +301,7 @@ fn explain(contract: &Contract, options: &Options) -> Result<String, Failure> {
         None => text.push_str("layer    none (no layer claims this file)\n"),
     }
     for unit in &contract.slices {
-        let place = unit
-            .place_of(&file, contract.file())
-            .map_err(|cause| Failure::CouldNotRun(cause.to_string()))?;
+        let place = unit.place_of(&file, contract.file())?;
         let place = match place {
             Place::Slice(dir) => format!("slice {dir}"),
             Place::Shared => "shared".to_string(),

@@ -202,6 +202,21 @@ pub(super) fn findings(request: &Request) -> Result<Vec<Finding>, Failure> {
         );
     }
     let mut findings = Vec::new();
+    for unit in &contract.slices {
+        let mut in_a_slice = false;
+        for node in &graph.nodes {
+            in_a_slice |= matches!(unit.place_of(node, contract.file())?, Place::Slice(_));
+        }
+        if !in_a_slice && covers_everything(request) {
+            eprintln!(
+                "greenspotter: warning: {}:{}: slices `root` `{}` matches no file of the graph; \
+                 nothing is judged for it",
+                contract.file(),
+                unit.root.line,
+                unit.root.text
+            );
+        }
+    }
     if layers {
         for node in &graph.nodes {
             contract
@@ -216,13 +231,7 @@ pub(super) fn findings(request: &Request) -> Result<Vec<Finding>, Failure> {
     if cycles {
         findings.extend(cycle_findings(&graph, &wanted, &mut sources)?);
     }
-    if slices && selected(SLICE_RULE) {
-        for node in &graph.nodes {
-            for unit in &contract.slices {
-                unit.place_of(node, contract.file())
-                    .map_err(|cause| Failure::CouldNotRun(cause.to_string()))?;
-            }
-        }
+    if slices {
         for unit in &contract.slices {
             findings.extend(slice_findings(
                 request,
@@ -233,7 +242,7 @@ pub(super) fn findings(request: &Request) -> Result<Vec<Finding>, Failure> {
             )?);
         }
     }
-    if cycles && !contract.slices.is_empty() {
+    if cycles {
         for unit in &contract.slices {
             findings.extend(slice_cycle_findings(
                 request,
@@ -269,10 +278,7 @@ fn slice_findings(
     sources: &mut Sources,
 ) -> Result<Vec<Finding>, Failure> {
     let file = request.contract.file();
-    let place_of = |path: &str| {
-        unit.place_of(path, file)
-            .map_err(|cause| Failure::CouldNotRun(cause.to_string()))
-    };
+    let place_of = |path: &str| unit.place_of(path, file).map_err(Failure::from);
     let entries = if unit.entry.is_empty() {
         "none declared".to_string()
     } else {
@@ -288,12 +294,9 @@ fn slice_findings(
             continue;
         };
         let from_place = place_of(&edge.from)?;
-        if from_place == Place::Root {
-            continue;
-        }
         let to_place = place_of(to)?;
         let because = match (&from_place, &to_place) {
-            (_, Place::Shared) => continue,
+            (Place::Root, _) | (_, Place::Shared) => continue,
             (Place::Slice(from_dir), Place::Slice(to_dir)) => {
                 if from_dir == to_dir || unit.is_entry(to_dir, to) {
                     continue;
@@ -313,7 +316,6 @@ fn slice_findings(
                  may be imported from there"
                     .to_string()
             }
-            (Place::Root, _) => continue,
         };
         let detail = format!(
             "`{}` ({}) imports `{}` from `{to}` ({}), {because}; \
@@ -354,10 +356,7 @@ fn slice_cycle_findings(
         if edge.form != Form::Static {
             continue;
         }
-        let place = |path: &str| {
-            unit.place_of(path, file)
-                .map_err(|cause| Failure::CouldNotRun(cause.to_string()))
-        };
+        let place = |path: &str| unit.place_of(path, file).map_err(Failure::from);
         if let (Place::Slice(from), Place::Slice(to)) = (place(&edge.from)?, place(to)?) {
             if from != to {
                 edges.entry((from, to)).or_default().insert((
@@ -504,6 +503,12 @@ fn cycle_findings(
         }
     }
     Ok(findings)
+}
+
+/// Whether the graph covers the whole repository, so that a `root` matching
+/// nothing says something: a run on a few checked files does not.
+fn covers_everything(request: &Request) -> bool {
+    request.typescript_scope == Scope::Everything
 }
 
 #[cfg(test)]

@@ -70,6 +70,12 @@ pub(crate) enum Failure {
     CouldNotRun(String),
 }
 
+impl From<greenspotter::contract::ContractError> for Failure {
+    fn from(cause: greenspotter::contract::ContractError) -> Self {
+        Failure::CouldNotRun(cause.to_string())
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct Options {
     dir: PathBuf,

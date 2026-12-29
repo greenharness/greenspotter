@@ -46,7 +46,7 @@ handles = ["app/runtime.server.ts"]         # roots a slice or shared may import
 5. `docs/formats.md`, README, CHANGELOG. `map/rules.toml` waits for the
    follow-up once greentopo holds `architecture.slice-isolation`
    (`greenspotter coverage` refuses a map entry for an inactive rule).
-6. Release: version bump and tag after merge.
+6. Release: the version bump (0.25.0) is in this PR; the tag goes on the merge commit.
 
 ## Code review
 - greenspotter: backend, lang:rust, unix

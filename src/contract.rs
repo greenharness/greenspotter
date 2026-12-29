@@ -176,7 +176,7 @@ impl OnlyIn {
 
 impl Slices {
     /// The directory of the slice `path` is inside, when it is inside one.
-    pub fn slice_dir(&self, path: &str) -> Option<String> {
+    fn slice_dir(&self, path: &str) -> Option<String> {
         let depth = self.root.text.split('/').count();
         let segments: Vec<&str> = path.split('/').collect();
         if segments.len() <= depth {
@@ -584,7 +584,7 @@ impl Reader<'_> {
                 return Err(self.error(
                     root.line,
                     &format!(
-                        "slices: `root` `{}` must be a relative glob of directories without `**`, `.` or `..` segments \
+                        "slices: `root` `{}` must be a relative glob of directories without `**`, `.`, `..` or empty segments, and with no leading `!` or `/` \
                          (each directory it matches is one slice)",
                         root.text
                     ),
@@ -611,6 +611,23 @@ impl Reader<'_> {
             }
             let shared = self.strings(unit, "shared", "slices")?;
             let handles = self.strings(unit, "handles", "slices")?;
+            for entry in shared.iter().chain(&handles) {
+                let glob = entry.text.strip_prefix('!').unwrap_or(&entry.text);
+                if glob.starts_with('/')
+                    || glob
+                        .split('/')
+                        .any(|segment| segment.is_empty() || matches!(segment, "." | ".."))
+                {
+                    return Err(self.error(
+                        entry.line,
+                        &format!(
+                            "slices: `{}` must be a glob relative to the repository root, with \
+                             no `.`, `..` or empty segment",
+                            entry.text
+                        ),
+                    ));
+                }
+            }
             units.push(Slices {
                 line,
                 root,

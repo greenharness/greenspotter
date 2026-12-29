@@ -197,11 +197,19 @@ fn a_bad_slices_unit_names_its_line() {
         ),
         (
             "[[architecture.slices]]\nroot = \"./app/*\"\n",
-            "without `**`, `.` or `..`",
+            "without `**`, `.`, `..`",
         ),
         (
             "[[architecture.slices]]\nroot = \"app/**\"\n",
-            "without `**`, `.` or `..`",
+            "without `**`, `.`, `..`",
+        ),
+        (
+            "[[architecture.slices]]\nroot = \"app/*/\"\n",
+            "without `**`, `.`, `..`",
+        ),
+        (
+            "[[architecture.slices]]\nroot = \"app/*\"\nshared = [\"./app/shared/**\"]\n",
+            "relative to the repository root",
         ),
         (
             "[[architecture.slices]]\nroot = \"app/*\"\nentry = [\"../x.ts\"]\n",

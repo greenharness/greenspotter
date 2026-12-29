@@ -714,16 +714,16 @@ fn a_cycle_between_slices_is_reported_as_a_cycle_of_slices() {
     }
     let repo = sliced("slice-cycle", SLICES);
     repo.write(
-        "app/slices/orders/index.ts",
+        "app/slices/orders/a.ts",
         "import { bill } from \"../billing\";\nexport const order = bill;\n",
     );
     repo.write(
-        "app/slices/billing/index.ts",
+        "app/slices/billing/b.ts",
         "import { order } from \"../orders\";\nexport const bill = order;\n",
     );
     let (code, out) = slice_report(
         &repo,
-        &["app/slices/orders/index.ts", "app/slices/billing/index.ts"],
+        &["app/slices/orders/a.ts", "app/slices/billing/b.ts"],
     );
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("components.acyclic-dependencies"), "{out}");
@@ -753,4 +753,45 @@ fn a_file_in_a_slice_and_in_shared_is_exit_3() {
         out.contains("is in slice `app/slices/billing`") && out.contains("and in `shared`"),
         "{out}"
     );
+}
+
+#[test]
+fn a_slice_and_shared_overlap_is_exit_3_under_any_selected_rule() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced(
+        "slice-overlap-rule",
+        "[[architecture.slices]]\nroot = \"app/slices/*\"\nshared = [\"app/**\"]\n",
+    );
+    let (code, out) = slice_report(
+        &repo,
+        &[
+            "--rule",
+            "components.acyclic-dependencies",
+            "app/slices/ok/index.ts",
+        ],
+    );
+    assert_eq!(code, Some(3), "{out}");
+}
+
+#[test]
+fn with_two_units_each_sees_the_others_files_as_outside_its_slices() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced(
+        "slice-two-units",
+        &format!(
+            "{SLICES}\n[[architecture.slices]]\nroot = \"app/other/*\"\nentry = [\"index.ts\"]\n"
+        ),
+    );
+    repo.write("app/other/x/index.ts", "export const x = 1;\n");
+    repo.write(
+        "app/slices/billing/uses-other.ts",
+        "import { x } from \"../../other/x\";\nexport const u = x;\n",
+    );
+    let (code, out) = slice_report(&repo, &["app/slices/billing/uses-other.ts"]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("outside every slice"), "{out}");
 }

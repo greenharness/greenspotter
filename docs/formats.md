@@ -269,7 +269,11 @@ check = true                           # the default
   `import()`. A finding names the importing and the imported slice. Test and
   generated files, an inline `import("x").T` type position, and imports that do not resolve to a source file (a
   `./+types/…` module, an asset), are not graph nodes and are not judged.
-  Several `[[architecture.slices]]` units are judged independently. Slices are
+  Several `[[architecture.slices]]` units are judged independently: a file of
+  another unit's slices or `shared` is, for this unit, outside every slice, so
+  list it in `handles` or keep the units' roots apart. A `root` that matches
+  no file of the graph prints a warning when every file is checked. A
+  `[[architecture.slices]]` in a repository with no TypeScript judges nothing. Slices are
   independent of layers: a file may be in both. With `cycles.check`, a cycle
   among the slices of a unit (static imports folded to slices) is a
   `components.acyclic-dependencies` finding. A file in both a slice and
