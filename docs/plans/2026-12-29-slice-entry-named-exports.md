@@ -61,6 +61,10 @@ as an `architecture.slice-isolation` finding naming the slice and file.
   shared or root file: no finding.
 - `cargo test` passes.
 
+Observed (ast-grep as pinned in `AST_GREP_VERSION`): the planted entry reports
+findings at lines 1, 2, 5 and 6 and exits 1; `export * as ns`, the named
+re-export, and the non-entry, shared and root stars add none; the full suite passes.
+
 ## Non-goals
 
 - No new rule key; no check of non-entry files; no greentopo change.

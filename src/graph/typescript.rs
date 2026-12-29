@@ -286,7 +286,8 @@ fn place_text(place: &Place) -> String {
 /// `architecture.slice-isolation` findings of one `[[architecture.slices]]`
 /// unit: a slice importing a peer's file that is not an entry, or a file in
 /// neither a slice nor `shared` that `handles` does not list; shared code
-/// importing a slice, or such a file. Every import form counts, a type-only
+/// importing a slice, or such a file; an `export *` or `export type *` in an
+/// entry file. Every import form counts, a type-only
 /// one included.
 fn slice_findings(
     request: &Request,
