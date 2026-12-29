@@ -12,6 +12,10 @@
 exact = "`greenspotter check` from a declared `[architecture]` contract in `greenspotter.toml`: an import (Rust `use` and paths, TypeScript imports and re-exports resolved through tsconfig, Python imports including a literal `importlib.import_module`, Go import specs) from a file of one layer into a file of a later layer (src/graph/)"
 misses = "A repository with no contract; a file or module in no layer, which is not checked; a dependency that is not an import (a shared table, a wire format, a computed import)."
 
+[rules."architecture.slice-isolation"]
+exact = "`greenspotter check` from a declared `[[architecture.slices]]` unit in `greenspotter.toml`, TypeScript only: a slice file importing anything other than its own slice, `shared`, a peer's `entry` or a `handles` file, and a `shared` file importing anything other than `shared` or `handles`, resolved through tsconfig (src/graph/typescript.rs); a slice cycle is reported under `components.acyclic-dependencies`"
+misses = "A repository with no slices unit, or a slice written in another language; test and generated files, an inline `import(\"x\").T` type position and an import that does not resolve to a source file, which are not graph nodes; a dependency that is not an import."
+
 [rules."boundaries.own-the-interface"]
 exact = "`greenspotter check` from a declared `[architecture]` contract: an import of a package an `[[architecture.only_in]]` entry names, made outside that entry's `paths` and `modules` (whole path segments in Go, package prefixes in Python and TypeScript, crates in Rust)"
 misses = "A third-party API no `only_in` entry names; whether the wrapper is the application's own interface or leaks the third-party types."

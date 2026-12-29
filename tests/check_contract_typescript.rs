@@ -12,6 +12,7 @@ const FAKE_GREENTOPO: &str = r#"#!/bin/sh
 cat <<'JSON'
 {"rules":[
 {"id":"architecture.dependency-rule","active":true,"statement":"Layers."},
+{"id":"architecture.slice-isolation","active":true,"statement":"Slices stay apart."},
 {"id":"boundaries.own-the-interface","active":true,"statement":"Own it."},
 {"id":"components.acyclic-dependencies","active":true,"statement":"No cycles."}
 ]}
@@ -575,12 +576,36 @@ fn a_deep_relative_import_into_a_peer_names_both_slices() {
     let (code, out) = slice_report(&repo, &["app/slices/billing/pay.ts"]);
     assert_eq!(code, Some(1), "{out}");
     assert!(
-        out.contains("app/slices/billing/pay.ts:1:1: architecture.slice-isolation:"),
+        out.contains(
+            "app/slices/billing/pay.ts:1:1: architecture.slice-isolation: Slices stay apart."
+        ),
         "{out}"
     );
     assert!(out.contains("(slice `app/slices/billing`)"), "{out}");
     assert!(out.contains("(slice `app/slices/orders`)"), "{out}");
     assert!(out.contains("not an entry of `app/slices/orders`"), "{out}");
+}
+
+#[test]
+fn a_slice_finding_without_a_greentopo_statement_is_exit_3_and_prints_nothing() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced("slice-no-statement", SLICES);
+    repo.write("greentopo-fake", "#!/bin/sh\necho '{\"rules\":[]}'\n");
+    repo.write(
+        "app/slices/billing/pay.ts",
+        "import { secret } from \"../orders/internal\";\nexport const p = secret;\n",
+    );
+    let out = repo.check(&["app/slices/billing/pay.ts"]);
+    let stderr = text(&out.stderr);
+    assert_eq!(out.status.code(), Some(3), "{}{stderr}", text(&out.stdout));
+    assert_eq!(text(&out.stdout), "");
+    assert!(
+        stderr.contains("`architecture.slice-isolation`")
+            && stderr.contains("greentopo add <source>"),
+        "{stderr}"
+    );
 }
 
 #[test]
