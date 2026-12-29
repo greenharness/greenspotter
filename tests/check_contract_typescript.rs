@@ -660,6 +660,65 @@ fn an_alias_and_a_type_only_and_a_dynamic_import_into_a_peer_are_reported() {
 }
 
 #[test]
+fn an_export_star_in_a_slice_entry_names_the_slice_and_file() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced("slice-star", SLICES);
+    repo.write(
+        "app/slices/orders/index.ts",
+        "export * from \"./internal\";\nexport * from \"zod\";\n\
+         export * as ns from \"./types\";\nexport { secret } from \"./internal\";\n\
+         export type * from \"./types\";\nexport * from \"./gone\";\n",
+    );
+    repo.write(
+        "app/slices/orders/pay.ts",
+        "export * from \"./internal\";\n",
+    );
+    repo.write("app/shared/all.ts", "export * from \"./util\";\n");
+    repo.write("app/routes.ts", "export * from \"./slices/billing\";\n");
+    let (code, out) = slice_report(
+        &repo,
+        &[
+            "app/slices/orders/index.ts",
+            "app/slices/orders/pay.ts",
+            "app/shared/all.ts",
+            "app/routes.ts",
+        ],
+    );
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains("app/slices/orders/index.ts:1:1: architecture.slice-isolation:"),
+        "{out}"
+    );
+    assert!(
+        out.contains("app/slices/orders/index.ts:2:1: architecture.slice-isolation:"),
+        "{out}"
+    );
+    for line in [5, 6] {
+        assert!(
+            out.contains(&format!(
+                "app/slices/orders/index.ts:{line}:1: architecture.slice-isolation:"
+            )),
+            "{out}"
+        );
+    }
+    assert!(
+        out.contains(
+            "entry `app/slices/orders/index.ts` of slice `app/slices/orders` re-exports `./internal` with `export *`"
+        ),
+        "{out}"
+    );
+    // Only the four star lines of the entry are findings: a namespace
+    // re-export, a named one, a non-entry, shared and a root pass.
+    assert_eq!(
+        out.matches("architecture.slice-isolation:").count(),
+        4,
+        "{out}"
+    );
+}
+
+#[test]
 fn entries_shared_handles_roots_and_a_slice_itself_are_allowed() {
     if !real_ast_grep() {
         return;

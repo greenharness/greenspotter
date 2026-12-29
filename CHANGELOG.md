@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.27.0
+
+- `greenspotter check` reports `export * from …` (and `export type * from …`) in a slice's `entry` file as an `architecture.slice-isolation` finding naming the slice, the file and the module: an entry uses named exports only. `export * as ns from …` and `export { a } from …` pass; only an entry file is judged.
+
 ## v0.26.0
 
 - A slice finding prints greentopo's statement for `architecture.slice-isolation` (decisions ADR-0125) and no longer greenspotter's own wording. A repository that declares `[[architecture.slices]]` and vendors a decisions pack without the rule then has a `check` or `layers explain PATH` with a slice finding print nothing on stdout and exit 3 until the pack is refreshed: `greentopo add <source>`, the pack's `# source:` line.

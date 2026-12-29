@@ -42,6 +42,14 @@ struct Edge {
     specifier: String,
 }
 
+/// An `export * from "…"` written in a node, whatever its module resolves to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StarExport {
+    file: String,
+    offset: usize,
+    specifier: String,
+}
+
 /// Something the graph could not follow: where it was written, if it was
 /// written in a file, and what happened.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,6 +65,7 @@ struct Warning {
 struct TypeScriptGraph {
     nodes: Vec<String>,
     edges: Vec<Edge>,
+    stars: Vec<StarExport>,
     warnings: Vec<Warning>,
 }
 
@@ -79,6 +88,13 @@ impl TypeScriptGraph {
             ..TypeScriptGraph::default()
         };
         for import in imports.iter().filter(|import| known.contains(&import.file)) {
+            if import.star {
+                graph.stars.push(StarExport {
+                    file: import.file.clone(),
+                    offset: import.offset,
+                    specifier: import.specifier.clone(),
+                });
+            }
             let target = match resolver.resolve(&import.file, &import.specifier, exists_on_disk) {
                 Resolution::File(file) => Target::File(file),
                 Resolution::External(package) => Target::External(package),
@@ -270,7 +286,8 @@ fn place_text(place: &Place) -> String {
 /// `architecture.slice-isolation` findings of one `[[architecture.slices]]`
 /// unit: a slice importing a peer's file that is not an entry, or a file in
 /// neither a slice nor `shared` that `handles` does not list; shared code
-/// importing a slice, or such a file. Every import form counts, a type-only
+/// importing a slice, or such a file; an `export *` or `export type *` in an
+/// entry file. Every import form counts, a type-only
 /// one included.
 fn slice_findings(
     request: &Request,
@@ -291,6 +308,28 @@ fn slice_findings(
             .join(", ")
     };
     let mut findings = Vec::new();
+    for star in graph.stars.iter().filter(|star| wanted(&star.file)) {
+        let Place::Slice(dir) = place_of(&star.file)? else {
+            continue;
+        };
+        if !unit.is_entry(&dir, &star.file) {
+            continue;
+        }
+        let detail = format!(
+            "entry `{}` of slice `{dir}` re-exports `{}` with `export *` or \
+             `export type *`; an entry names what it exports (`export {{ … }} from`, or \
+             `export type {{ … }} from` for types); \
+             slices unit at {file}:{}",
+            star.file, star.specifier, unit.line,
+        );
+        findings.push(finding(
+            SLICE_RULE,
+            &star.file,
+            star.offset,
+            detail,
+            sources,
+        )?);
+    }
     for edge in graph.edges.iter().filter(|edge| wanted(&edge.from)) {
         let Target::File(to) = &edge.target else {
             continue;
@@ -517,6 +556,7 @@ mod tests {
             offset: 0,
             specifier: specifier.to_string(),
             form,
+            star: false,
         }
     }
 
