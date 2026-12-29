@@ -25,6 +25,9 @@ pub(in crate::graph) struct Import {
     pub(in crate::graph) offset: usize,
     pub(in crate::graph) specifier: String,
     pub(in crate::graph) form: Form,
+    /// `export * from "x"` or `export type * from "x"`: the whole module is
+    /// re-exported, with no name given.
+    pub(in crate::graph) star: bool,
 }
 
 const RULE_KINDS: [(&str, &str); 3] = [
@@ -98,6 +101,7 @@ pub(in crate::graph) fn scan(
                 offset,
                 specifier,
                 form,
+                star: rule == "graph.export" && is_star_export(matched),
             });
         }
     }
@@ -189,6 +193,27 @@ fn static_specifier(text: &str) -> Option<String> {
     })
 }
 
+/// Whether an `export … from` declaration re-exports a whole module with no
+/// name: `export * from "x"` and `export type * from "x"`. `export * as ns
+/// from "x"` names its export and is not one.
+fn is_star_export(text: &str) -> bool {
+    let found = tokens(text);
+    let mut rest = found.as_slice();
+    let [Token::Word(keyword), tail @ ..] = rest else {
+        return false;
+    };
+    if keyword != "export" {
+        return false;
+    }
+    rest = tail;
+    if let [Token::Word(word), tail @ ..] = rest {
+        if word == "type" {
+            rest = tail;
+        }
+    }
+    matches!(rest, [Token::Punct('*'), Token::Word(word), ..] if word == "from")
+}
+
 /// The specifier of `import("x")`; `None` for anything computed.
 fn dynamic_specifier(text: &str) -> Option<String> {
     let found = tokens(text);
@@ -223,6 +248,22 @@ mod tests {
         ];
         for (text, expected) in cases {
             assert_eq!(static_specifier(text).as_deref(), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn only_a_nameless_re_export_is_a_star_export() {
+        let cases = [
+            ("export * from \"./b\";", true),
+            ("export type * from './b';", true),
+            ("export*from \"./b\"", true),
+            ("export * as ns from \"./b\";", false),
+            ("export { a } from \"./b\";", false),
+            ("export type { A } from \"./b\";", false),
+            ("import * as ns from \"./b\";", false),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(is_star_export(text), expected, "{text}");
         }
     }
 

@@ -266,7 +266,12 @@ check = true                           # the default
   in neither a slice nor `shared` is a composition root and imports anything.
   With no `entry` no slice imports another. Every import form counts: a
   relative or alias path, `import type`, `export … from` and a literal
-  `import()`. A finding names the importing and the imported slice. Test and
+  `import()`. A finding names the importing and the imported slice. An
+  `entry` file also uses named exports only: `export * from "x"` and
+  `export type * from "x"` in an entry (a local or a package module alike)
+  is a finding under the same rule, naming the slice, the file and the module;
+  `export * as ns from "x"` and `export { a } from "x"` are not. The finding is raised whatever the module resolves to, an
+  unresolved one included. Test and
   generated files, an inline `import("x").T` type position, and imports that do not resolve to a source file (a
   `./+types/…` module, an asset), are not graph nodes and are not judged.
   Several `[[architecture.slices]]` units are judged independently: a file of
