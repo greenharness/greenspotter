@@ -756,7 +756,7 @@ fn a_file_in_a_slice_and_in_shared_is_exit_3() {
 }
 
 #[test]
-fn a_slice_and_shared_overlap_is_exit_3_under_any_selected_rule() {
+fn a_slice_and_shared_overlap_is_exit_3_under_the_cycle_rule() {
     if !real_ast_grep() {
         return;
     }
@@ -773,6 +773,7 @@ fn a_slice_and_shared_overlap_is_exit_3_under_any_selected_rule() {
         ],
     );
     assert_eq!(code, Some(3), "{out}");
+    assert!(out.contains("and in `shared`"), "{out}");
 }
 
 #[test]
@@ -794,4 +795,44 @@ fn with_two_units_each_sees_the_others_files_as_outside_its_slices() {
     let (code, out) = slice_report(&repo, &["app/slices/billing/uses-other.ts"]);
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("outside every slice"), "{out}");
+}
+
+#[test]
+fn a_root_that_matches_no_file_warns_even_on_a_single_file_run() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced(
+        "slice-typo-root",
+        "[[architecture.slices]]\nroot = \"app/slice/*\"\nshared = [\"app/shared/**\"]\n",
+    );
+    let (code, out) = slice_report(&repo, &["app/shared/util.ts"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("greenspotter.toml:2: slices `root` `app/slice/*` matches no file"),
+        "{out}"
+    );
+    let good = sliced("slice-good-root", SLICES);
+    let (_, quiet) = slice_report(&good, &["app/shared/util.ts"]);
+    assert!(!quiet.contains("matches no file"), "{quiet}");
+}
+
+#[test]
+fn a_file_cycle_across_two_slices_is_reported_over_files_and_over_slices() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced("slice-double-cycle", SLICES);
+    repo.write(
+        "app/slices/orders/index.ts",
+        "import { bill } from \"../billing\";\nexport const order = bill;\n",
+    );
+    repo.write(
+        "app/slices/billing/index.ts",
+        "import { order } from \"../orders\";\nexport const bill = order;\n",
+    );
+    let (code, out) = slice_report(&repo, &["app/slices/orders/index.ts"]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("these files import each other:"), "{out}");
+    assert!(out.contains("these slices import each other:"), "{out}");
 }

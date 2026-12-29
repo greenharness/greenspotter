@@ -202,12 +202,14 @@ pub(super) fn findings(request: &Request) -> Result<Vec<Finding>, Failure> {
         );
     }
     let mut findings = Vec::new();
+    // Every node is placed, with no early exit, so that a file claimed by a
+    // slice and by `shared` is an error whatever rule selected the run.
     for unit in &contract.slices {
         let mut in_a_slice = false;
         for node in &graph.nodes {
             in_a_slice |= matches!(unit.place_of(node, contract.file())?, Place::Slice(_));
         }
-        if !in_a_slice && covers_everything(request) {
+        if !in_a_slice {
             eprintln!(
                 "greenspotter: warning: {}:{}: slices `root` `{}` matches no file of the graph; \
                  nothing is judged for it",
@@ -503,12 +505,6 @@ fn cycle_findings(
         }
     }
     Ok(findings)
-}
-
-/// Whether the graph covers the whole repository, so that a `root` matching
-/// nothing says something: a run on a few checked files does not.
-fn covers_everything(request: &Request) -> bool {
-    request.typescript_scope == Scope::Everything
 }
 
 #[cfg(test)]

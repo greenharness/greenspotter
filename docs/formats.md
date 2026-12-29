@@ -272,12 +272,15 @@ check = true                           # the default
   Several `[[architecture.slices]]` units are judged independently: a file of
   another unit's slices or `shared` is, for this unit, outside every slice, so
   list it in `handles` or keep the units' roots apart. A `root` that matches
-  no file of the graph prints a warning when every file is checked. A
+  no file of the graph prints a warning on stderr. A
   `[[architecture.slices]]` in a repository with no TypeScript judges nothing. Slices are
-  independent of layers: a file may be in both. With `cycles.check`, a cycle
+  independent of layers: a file may be in both. A cycle that crosses two slices
+  through files that import each other is reported twice at one site, once
+  over files and once over slices. With `cycles.check`, a cycle
   among the slices of a unit (static imports folded to slices) is a
   `components.acyclic-dependencies` finding. A file in both a slice and
-  `shared` is a contract error (exit 3). `slices` is read for TypeScript only,
+  `shared` is a contract error (exit 3), raised whenever the slice rule or the
+  cycle check runs. `slices` is read for TypeScript only,
   and an older greenspotter rejects the key as unknown, so a repository pins
   a version that has it. While greentopo holds no statement for the rule,
   findings print greenspotter's own wording.
