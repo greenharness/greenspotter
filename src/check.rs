@@ -11,7 +11,7 @@ use greenspotter::contract::Contract;
 use crate::candidates::normalize;
 use crate::coverage::Failure;
 use crate::generated;
-use crate::graph::{self, Scope, CONTRACT_RULES, SLICE_RULE};
+use crate::graph::{self, Scope, CONTRACT_RULES};
 use crate::greentopo;
 use crate::process;
 
@@ -105,8 +105,9 @@ exit status:
   1  findings
   2  usage error (unknown flag, `--rule` with an unknown id)
   3  could not run (ast-grep or greentopo missing, failing, of another
-     version or not printing the expected JSON; git failing; a named path or a
-     directory entry that cannot be read)
+     version, not printing the expected JSON or holding no statement for a
+     finding's rule; git failing; a named path or a directory entry that cannot
+     be read)
 ";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -165,11 +166,6 @@ pub(crate) struct Match {
     end_byte: usize,
     exemption: Option<CommentExemption>,
 }
-
-/// What a slice-isolation finding says when greentopo holds no statement for
-/// its rule.
-const SLICE_RULE_STATEMENT: &str = "A slice imports only itself, the shared kernel and the \
-entry files of other slices; shared code imports no slice.";
 
 fn known_rules() -> BTreeSet<&'static str> {
     EMBEDDED
@@ -468,15 +464,10 @@ fn rule_statements(
         .map_err(Failure::CouldNotRun)?;
     statements.extend(statements_from_json(&printed).map_err(Failure::CouldNotRun)?);
     statements.insert(WAIVER_RULE.to_string(), WAIVER_RULE_STATEMENT.to_string());
-    // holds-until: greentopo holds a statement for `architecture.slice-isolation`.
-    // Until then it has none: a slices contract still reports under it.
-    statements
-        .entry(SLICE_RULE.to_string())
-        .or_insert_with(|| SLICE_RULE_STATEMENT.to_string());
     for found in findings {
         if !statements.contains_key(&found.rule) {
             return Err(Failure::CouldNotRun(format!(
-                "greentopo has no statement for rule `{}`",
+                "greentopo has no statement for rule `{0}`; refresh the rule pack with: greentopo add <source> (the `# source:` line of .adr/packs/*.pack; if current, see `greentopo rule {0}`)",
                 found.rule
             )));
         }

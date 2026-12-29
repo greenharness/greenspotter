@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.26.0
+
+- A slice finding prints greentopo's statement for `architecture.slice-isolation` (decisions ADR-0125) and no longer greenspotter's own wording. A repository that declares `[[architecture.slices]]` and vendors a decisions pack without the rule then has a `check` or `layers explain PATH` with a slice finding print nothing on stdout and exit 3 until the pack is refreshed: `greentopo add <source>`, the pack's `# source:` line.
+- `greenspotter coverage` maps `architecture.slice-isolation` in `map/rules.toml`.
+
 ## v0.25.0
 
 - `[[architecture.slices]]` in `greenspotter.toml` (`root`, `entry`, `shared`, `handles`) declares slice isolation for TypeScript: `greenspotter check` reports a file importing a peer slice's non-entry file, shared code importing a slice, and a slice importing a file outside slices and `shared` that `handles` does not list, as `architecture.slice-isolation`, relative, alias, type-only and dynamic imports alike, naming both slices. A cycle among slices is a `components.acyclic-dependencies` finding. `layers explain` shows the units.
