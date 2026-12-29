@@ -317,7 +317,8 @@ fn slice_findings(
         }
         let detail = format!(
             "entry `{}` of slice `{dir}` re-exports `{}` with `export *` or \
-             `export type *`; an entry names what it exports (`export {{ … }} from`); \
+             `export type *`; an entry names what it exports (`export {{ … }} from`, or \
+             `export type {{ … }} from` for types); \
              slices unit at {file}:{}",
             star.file, star.specifier, unit.line,
         );

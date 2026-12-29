@@ -198,20 +198,15 @@ fn static_specifier(text: &str) -> Option<String> {
 /// from "x"` names its export and is not one.
 fn is_star_export(text: &str) -> bool {
     let found = tokens(text);
-    let mut rest = found.as_slice();
-    let [Token::Word(keyword), tail @ ..] = rest else {
+    let [Token::Word(keyword), rest @ ..] = found.as_slice() else {
         return false;
     };
-    if keyword != "export" {
-        return false;
-    }
-    rest = tail;
-    if let [Token::Word(word), tail @ ..] = rest {
-        if word == "type" {
-            rest = tail;
-        }
-    }
-    matches!(rest, [Token::Punct('*'), Token::Word(word), ..] if word == "from")
+    let rest = match rest {
+        [Token::Word(word), tail @ ..] if word == "type" => tail,
+        _ => rest,
+    };
+    keyword == "export"
+        && matches!(rest, [Token::Punct('*'), Token::Word(word), ..] if word == "from")
 }
 
 /// The specifier of `import("x")`; `None` for anything computed.

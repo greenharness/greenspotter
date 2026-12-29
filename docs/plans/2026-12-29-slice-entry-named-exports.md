@@ -49,8 +49,8 @@ as an `architecture.slice-isolation` finding naming the slice and file.
    a planted violation through the real ast-grep (entry local, package,
    `export type *` and unresolved-target star; namespace, named, non-entry,
    shared and root pass).
-4. `docs/formats.md`, `CHANGELOG.md`, version 0.26.0 in `Cargo.toml`.
-5. Release: tag v0.26.0 on the merge commit.
+4. `docs/formats.md`, `CHANGELOG.md`, version 0.27.0 in `Cargo.toml`.
+5. Release: tag v0.27.0 on the merge commit.
 
 ## Verification
 

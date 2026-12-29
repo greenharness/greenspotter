@@ -273,7 +273,8 @@ check = true                           # the default
   `export * as ns from "x"` and `export { a } from "x"` are not. The finding is raised whatever the module resolves to, an
   unresolved one included. Test and
   generated files, an inline `import("x").T` type position, and imports that do not resolve to a source file (a
-  `./+types/…` module, an asset), are not graph nodes and are not judged.
+  `./+types/…` module, an asset), are not graph nodes and, apart from a star export written in an entry,
+  are not judged.
   Several `[[architecture.slices]]` units are judged independently: a file of
   another unit's slices or `shared` is, for this unit, outside every slice, so
   list it in `handles` or keep the units' roots apart. A `root` that matches
