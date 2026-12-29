@@ -184,6 +184,12 @@ modules = ["crate::ledger"]            # paths or modules is required
 paths   = ["pkg/config"]
 modules = ["crate::ledger::clock"]
 
+[[architecture.slices]]                # TypeScript only
+root    = "app/slices/*"               # required: each matched directory is a slice
+entry   = ["index.ts", "index.server.ts"]  # files a peer may import, relative to the slice
+shared  = ["app/shared/**"]            # globs: imported by any slice, imports no slice
+handles = ["app/runtime.server.ts"]    # globs: other files a slice or shared may import
+
 [architecture.cycles]
 check = true                           # the default
 ```
@@ -251,6 +257,26 @@ check = true                           # the default
   never widens from the index.
 - Exit 3 of `greenspotter layers` also covers a `-C` directory that cannot be
   entered and, for `explain PATH`, a missing ast-grep.
+- TypeScript slices (`[[architecture.slices]]`, `architecture.slice-isolation`):
+  `root` is a relative glob of directories, one per slice, with no `**`
+  (`app/slices/*`); a file is in the slice whose directory holds it, at any
+  depth. A slice file may import its own slice, `shared`, a peer's `entry`
+  file (named relative to that slice's directory) and a `handles` file. A
+  `shared` file may import `shared` and `handles` files, never a slice. A file
+  in neither a slice nor `shared` is a composition root and imports anything.
+  With no `entry` no slice imports another. Every import form counts: a
+  relative or alias path, `import type`, `export … from` and a literal
+  `import()`. A finding names the importing and the imported slice. Test and
+  generated files, and imports that do not resolve to a source file (a
+  `./+types/…` module, an asset), are not graph nodes and are not judged.
+  Several `[[architecture.slices]]` units are judged independently. Slices are
+  independent of layers: a file may be in both. With `cycles.check`, a cycle
+  among the slices of a unit (static imports folded to slices) is a
+  `components.acyclic-dependencies` finding. A file in both a slice and
+  `shared` is a contract error (exit 3). `slices` is read for TypeScript only,
+  and an older greenspotter rejects the key as unknown, so a repository pins
+  a version that has it. While greentopo holds no statement for the rule,
+  findings print greenspotter's own wording.
 - Unknown keys are errors. With no `[architecture]` there is no contract.
 
 ## `greenspotter.layers-summary/1`

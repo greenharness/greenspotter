@@ -7,7 +7,7 @@ use std::io::{ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
 
 use greenspotter::config;
-use greenspotter::contract::{Contract, Entry, OnlyIn};
+use greenspotter::contract::{Contract, Entry, OnlyIn, Place};
 
 use crate::check;
 use crate::coverage::Failure;
@@ -212,6 +212,13 @@ fn contract_text(contract: &Contract) -> String {
         text.extend(listed("paths", &list.paths));
         text.extend(listed("modules", &list.modules));
     }
+    for unit in &contract.slices {
+        text.push_str(&format!("  slices (greenspotter.toml:{})\n", unit.line));
+        text.push_str(&format!("    root     {}\n", unit.root.text));
+        text.extend(listed("entry", &unit.entry));
+        text.extend(listed("shared", &unit.shared));
+        text.extend(listed("handles", &unit.handles));
+    }
     if !contract.ambient.paths.is_empty() || !contract.ambient.modules.is_empty() {
         text.push_str("  ambient reads allowed in\n");
         text.extend(listed("paths", &contract.ambient.paths));
@@ -292,6 +299,20 @@ fn explain(contract: &Contract, options: &Options) -> Result<String, Failure> {
             text.push_str(&format!("may import  {}\n", names.join(", ")));
         }
         None => text.push_str("layer    none (no layer claims this file)\n"),
+    }
+    for unit in &contract.slices {
+        let place = unit
+            .place_of(&file, contract.file())
+            .map_err(|cause| Failure::CouldNotRun(cause.to_string()))?;
+        let place = match place {
+            Place::Slice(dir) => format!("slice {dir}"),
+            Place::Shared => "shared".to_string(),
+            Place::Root => "outside every slice (a composition root)".to_string(),
+        };
+        text.push_str(&format!(
+            "slices   {place} (greenspotter.toml:{})\n",
+            unit.line
+        ));
     }
     let module = site.module.as_deref().unwrap_or("");
     for list in contract

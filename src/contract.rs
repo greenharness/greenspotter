@@ -56,12 +56,40 @@ pub struct Ambient {
     pub modules: Vec<Entry>,
 }
 
+/// One `[[architecture.slices]]` unit: peers that import each other only
+/// through an entry file (ADR-0056, docs/formats.md).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Slices {
+    pub line: usize,
+    /// A glob of directories, one per slice (`app/slices/*`); no `**`.
+    pub root: Entry,
+    /// Files of a slice, relative to its directory, that other slices may
+    /// import. Empty: no slice imports another.
+    pub entry: Vec<Entry>,
+    /// Globs of files any slice may import and that import no slice.
+    pub shared: Vec<Entry>,
+    /// Globs of files outside every slice and `shared` that slices and
+    /// shared code may still import (a runtime a handler runs on).
+    pub handles: Vec<Entry>,
+}
+
+/// Where a file lies in a `Slices` unit.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Place {
+    /// In the slice whose directory this is.
+    Slice(String),
+    Shared,
+    /// In neither: a composition root, free to import anything.
+    Root,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Contract {
     /// Inner first: a layer may import itself and the layers before it.
     pub layers: Vec<Layer>,
     pub only_in: Vec<OnlyIn>,
     pub ambient: Ambient,
+    pub slices: Vec<Slices>,
     /// Whether the file has an `[architecture.ambient]` table at all, even an
     /// empty one: without it no ambient read is judged.
     pub ambient_declared: bool,
@@ -143,6 +171,48 @@ impl OnlyIn {
             .iter()
             .any(|entry| module_within(module, &entry.text))
             || paths_match(&self.paths, path)
+    }
+}
+
+impl Slices {
+    /// The directory of the slice `path` is inside, when it is inside one.
+    pub fn slice_dir(&self, path: &str) -> Option<String> {
+        let depth = self.root.text.split('/').count();
+        let segments: Vec<&str> = path.split('/').collect();
+        if segments.len() <= depth {
+            return None;
+        }
+        let dir = segments[..depth].join("/");
+        glob_matches(&self.root.text, &dir).then_some(dir)
+    }
+
+    /// Where `path` lies. A file that is both in a slice and in `shared` is a
+    /// contract error.
+    pub fn place_of(&self, path: &str, file: &str) -> Result<Place, ContractError> {
+        let shared = paths_match(&self.shared, path);
+        match (self.slice_dir(path), shared) {
+            (Some(dir), true) => Err(ContractError(format!(
+                "{file}:{}: path `{path}` is in slice `{dir}` (root `{}`) and in `shared`",
+                self.line, self.root.text
+            ))),
+            (Some(dir), false) => Ok(Place::Slice(dir)),
+            (None, true) => Ok(Place::Shared),
+            (None, false) => Ok(Place::Root),
+        }
+    }
+
+    /// Whether `path` is an entry file of the slice in `dir`.
+    pub fn is_entry(&self, dir: &str, path: &str) -> bool {
+        self.entry.iter().any(|entry| {
+            path.strip_prefix(dir)
+                .and_then(|rest| rest.strip_prefix('/'))
+                == Some(entry.text.as_str())
+        })
+    }
+
+    /// Whether `path` is one of the `handles` files.
+    pub fn handles_path(&self, path: &str) -> bool {
+        paths_match(&self.handles, path)
     }
 }
 
@@ -260,11 +330,12 @@ pub fn parse(text: &str, file: &'static str) -> Result<Option<Contract>, Contrac
     let table = reader.table(section, "architecture", 1)?;
     reader.only_keys(
         table,
-        &["layers", "only_in", "ambient", "cycles"],
+        &["layers", "only_in", "ambient", "cycles", "slices"],
         "architecture",
     )?;
     let layers = reader.layers(table)?;
     let only_in = reader.only_in(table)?;
+    let slices = reader.slices(table)?;
     let ambient = reader.ambient(table)?;
     let ambient_declared = table.get("ambient").is_some();
     let check_cycles = reader.cycles(table)?;
@@ -273,6 +344,7 @@ pub fn parse(text: &str, file: &'static str) -> Result<Option<Contract>, Contrac
         layers,
         only_in,
         ambient,
+        slices,
         ambient_declared,
         check_cycles,
         file,
@@ -480,6 +552,74 @@ impl Reader<'_> {
             });
         }
         Ok(lists)
+    }
+
+    fn slices(&self, table: &dyn TableLike) -> Result<Vec<Slices>, ContractError> {
+        let mut units = Vec::new();
+        for (unit, line) in self.tables_of(table, "slices")? {
+            self.only_keys(
+                unit,
+                &["root", "entry", "shared", "handles"],
+                "architecture.slices",
+            )?;
+            let root = unit
+                .get("root")
+                .and_then(Item::as_str)
+                .filter(|root| !root.is_empty())
+                .ok_or_else(|| {
+                    self.error(line, "a slices unit needs `root` as a non-empty string")
+                })?;
+            let root = Entry {
+                text: root.to_string(),
+                line: self.line_of_key(unit, "root"),
+            };
+            if root.text.starts_with('!')
+                || root.text.starts_with('/')
+                || root.text.ends_with('/')
+                || root
+                    .text
+                    .split('/')
+                    .any(|segment| segment.is_empty() || segment == "**")
+            {
+                return Err(self.error(
+                    root.line,
+                    &format!(
+                        "slices: `root` `{}` must be a relative glob of directories without `**` \
+                         (each directory it matches is one slice)",
+                        root.text
+                    ),
+                ));
+            }
+            let entry = self.strings(unit, "entry", "slices")?;
+            if let Some(bad) = entry.iter().find(|entry| {
+                entry.text.is_empty()
+                    || entry.text.starts_with('/')
+                    || entry.text.starts_with('!')
+                    || entry
+                        .text
+                        .split('/')
+                        .any(|segment| segment.is_empty() || segment == ".." || segment == ".")
+                    || !is_literal(&entry.text)
+            }) {
+                return Err(self.error(
+                    bad.line,
+                    &format!(
+                        "slices: `entry` `{}` must be a literal file path relative to a slice's directory",
+                        bad.text
+                    ),
+                ));
+            }
+            let shared = self.strings(unit, "shared", "slices")?;
+            let handles = self.strings(unit, "handles", "slices")?;
+            units.push(Slices {
+                line,
+                root,
+                entry,
+                shared,
+                handles,
+            });
+        }
+        Ok(units)
     }
 
     fn ambient(&self, table: &dyn TableLike) -> Result<Ambient, ContractError> {

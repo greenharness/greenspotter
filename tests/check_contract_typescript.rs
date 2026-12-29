@@ -526,3 +526,227 @@ fn a_wrong_ast_grep_version_is_exit_3_with_the_expected_version() {
         "{stderr}"
     );
 }
+
+const SLICES: &str = r#"[[architecture.slices]]
+root = "app/slices/*"
+entry = ["index.ts"]
+shared = ["app/shared/**"]
+handles = ["app/runtime.ts"]
+"#;
+
+fn sliced(name: &str, toml: &str) -> Repo {
+    let repo = Repo::new(name, toml);
+    repo.write("app/slices/orders/index.ts", "export const order = 1;\n");
+    repo.write(
+        "app/slices/orders/internal.ts",
+        "export const secret = 2;\n",
+    );
+    repo.write(
+        "app/slices/orders/types.ts",
+        "export type Order = { id: number };\n",
+    );
+    repo.write("app/slices/billing/index.ts", "export const bill = 1;\n");
+    repo.write("app/shared/util.ts", "export const util = 1;\n");
+    repo.write("app/runtime.ts", "export const runtime = 1;\n");
+    repo.write("app/slices/ok/index.ts", "export const ok = 1;\n");
+    repo
+}
+
+fn slice_report(repo: &Repo, files: &[&str]) -> (Option<i32>, String) {
+    let out = repo.check(files);
+    // Detail lines are wrapped: join them so a phrase is found whole.
+    let joined = format!("{}{}", text(&out.stdout), text(&out.stderr))
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (out.status.code(), joined)
+}
+
+#[test]
+fn a_deep_relative_import_into_a_peer_names_both_slices() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced("slice-deep", SLICES);
+    repo.write(
+        "app/slices/billing/pay.ts",
+        "import { secret } from \"../orders/internal\";\nexport const p = secret;\n",
+    );
+    let (code, out) = slice_report(&repo, &["app/slices/billing/pay.ts"]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains("app/slices/billing/pay.ts:1:1: architecture.slice-isolation:"),
+        "{out}"
+    );
+    assert!(out.contains("(slice `billing`)"), "{out}");
+    assert!(out.contains("(slice `orders`)"), "{out}");
+    assert!(out.contains("not an entry of `orders`"), "{out}");
+}
+
+#[test]
+fn an_alias_and_a_type_only_and_a_dynamic_import_into_a_peer_are_reported() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced("slice-forms", SLICES);
+    repo.write(
+        "tsconfig.json",
+        "{\"compilerOptions\":{\"baseUrl\":\".\",\"paths\":{\"~/*\":[\"app/*\"]}}}\n",
+    );
+    repo.write(
+        "app/slices/billing/alias.ts",
+        "import { secret } from \"~/slices/orders/internal\";\nexport const a = secret;\n",
+    );
+    repo.write(
+        "app/slices/billing/typed.ts",
+        "import type { Order } from \"../orders/types\";\nexport type T = Order;\n",
+    );
+    repo.write(
+        "app/slices/billing/lazy.ts",
+        "export const l = () => import(\"../orders/internal\");\n",
+    );
+    repo.write(
+        "app/slices/billing/reexport.ts",
+        "export { secret } from \"../orders/internal\";\n",
+    );
+    let files = [
+        "app/slices/billing/alias.ts",
+        "app/slices/billing/typed.ts",
+        "app/slices/billing/lazy.ts",
+        "app/slices/billing/reexport.ts",
+    ];
+    let (code, out) = slice_report(&repo, &files);
+    assert_eq!(code, Some(1), "{out}");
+    for file in files {
+        assert!(
+            out.contains(&format!("{file}:1:")) && out.contains("architecture.slice-isolation"),
+            "{file}\n{out}"
+        );
+    }
+}
+
+#[test]
+fn entries_shared_handles_roots_and_a_slice_itself_are_allowed() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced("slice-ok", SLICES);
+    repo.write(
+        "app/slices/billing/pay.ts",
+        "import { order } from \"../orders\";\nimport { util } from \"../../shared/util\";\n\
+         import { runtime } from \"../../runtime\";\nimport { bill } from \"./index\";\n\
+         export const p = [order, util, runtime, bill];\n",
+    );
+    repo.write(
+        "app/shared/more.ts",
+        "import { util } from \"./util\";\nimport { runtime } from \"../runtime\";\nexport const m = [util, runtime];\n",
+    );
+    repo.write(
+        "app/routes.ts",
+        "import { secret } from \"./slices/orders/internal\";\nexport const r = secret;\n",
+    );
+    let (code, out) = slice_report(
+        &repo,
+        &[
+            "app/slices/billing/pay.ts",
+            "app/shared/more.ts",
+            "app/routes.ts",
+        ],
+    );
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn shared_importing_a_slice_and_a_slice_importing_a_root_are_reported() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced("slice-shared", SLICES);
+    repo.write(
+        "app/shared/bad.ts",
+        "import { order } from \"../slices/orders\";\nexport const b = order;\n",
+    );
+    repo.write("app/lib.ts", "export const lib = 1;\n");
+    repo.write(
+        "app/slices/billing/root.ts",
+        "import { lib } from \"../../lib\";\nexport const r = lib;\n",
+    );
+    let (code, out) = slice_report(&repo, &["app/shared/bad.ts", "app/slices/billing/root.ts"]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains("app/shared/bad.ts:1:1: architecture.slice-isolation"),
+        "{out}"
+    );
+    assert!(out.contains("shared code imports no slice"), "{out}");
+    assert!(
+        out.contains("app/slices/billing/root.ts:1:1: architecture.slice-isolation"),
+        "{out}"
+    );
+    assert!(out.contains("listed in `handles`"), "{out}");
+}
+
+#[test]
+fn a_slice_without_entries_is_imported_by_no_peer() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced(
+        "slice-no-entry",
+        "[[architecture.slices]]\nroot = \"app/slices/*\"\nshared = [\"app/shared/**\"]\n",
+    );
+    repo.write(
+        "app/slices/billing/pay.ts",
+        "import { order } from \"../orders\";\nexport const p = order;\n",
+    );
+    let (code, out) = slice_report(&repo, &["app/slices/billing/pay.ts"]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("entries: none declared"), "{out}");
+}
+
+#[test]
+fn a_cycle_between_slices_is_reported_as_a_cycle_of_slices() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced("slice-cycle", SLICES);
+    repo.write(
+        "app/slices/orders/index.ts",
+        "import { bill } from \"../billing\";\nexport const order = bill;\n",
+    );
+    repo.write(
+        "app/slices/billing/index.ts",
+        "import { order } from \"../orders\";\nexport const bill = order;\n",
+    );
+    let (code, out) = slice_report(
+        &repo,
+        &["app/slices/orders/index.ts", "app/slices/billing/index.ts"],
+    );
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("components.acyclic-dependencies"), "{out}");
+    assert!(out.contains("these slices import each other:"), "{out}");
+    assert!(
+        out.contains("app/slices/billing -> app/slices/orders"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_file_in_a_slice_and_in_shared_is_exit_3() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced(
+        "slice-overlap",
+        "[[architecture.slices]]\nroot = \"app/slices/*\"\nshared = [\"app/**\"]\n",
+    );
+    repo.write(
+        "app/slices/billing/pay.ts",
+        "import { order } from \"../orders\";\nexport const p = order;\n",
+    );
+    let (code, out) = slice_report(&repo, &["app/slices/billing/pay.ts"]);
+    assert_eq!(code, Some(3), "{out}");
+    assert!(
+        out.contains("is in slice `app/slices/billing`") && out.contains("and in `shared`"),
+        "{out}"
+    );
+}

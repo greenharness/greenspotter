@@ -28,7 +28,9 @@ use tree::{Graph, Import, Node, Reached};
 pub(crate) const DEPENDENCY_RULE: &str = "architecture.dependency-rule";
 pub(crate) const INTERFACE_RULE: &str = "boundaries.own-the-interface";
 pub(crate) const CYCLE_RULE: &str = "components.acyclic-dependencies";
-pub(crate) const CONTRACT_RULES: [&str; 3] = [DEPENDENCY_RULE, INTERFACE_RULE, CYCLE_RULE];
+pub(crate) const SLICE_RULE: &str = "architecture.slice-isolation";
+pub(crate) const CONTRACT_RULES: [&str; 4] =
+    [DEPENDENCY_RULE, INTERFACE_RULE, CYCLE_RULE, SLICE_RULE];
 
 /// Which files a language's findings are reported on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

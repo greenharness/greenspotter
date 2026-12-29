@@ -11,7 +11,7 @@ use greenspotter::contract::Contract;
 use crate::candidates::normalize;
 use crate::coverage::Failure;
 use crate::generated;
-use crate::graph::{self, Scope, CONTRACT_RULES};
+use crate::graph::{self, Scope, CONTRACT_RULES, SLICE_RULE};
 use crate::greentopo;
 use crate::process;
 
@@ -165,6 +165,11 @@ pub(crate) struct Match {
     end_byte: usize,
     exemption: Option<CommentExemption>,
 }
+
+/// What a slice-isolation finding says when greentopo holds no statement for
+/// its rule.
+const SLICE_RULE_STATEMENT: &str = "A slice imports only itself, the shared kernel and the \
+entry files of other slices; shared code imports no slice.";
 
 fn known_rules() -> BTreeSet<&'static str> {
     EMBEDDED
@@ -463,6 +468,11 @@ fn rule_statements(
         .map_err(Failure::CouldNotRun)?;
     statements.extend(statements_from_json(&printed).map_err(Failure::CouldNotRun)?);
     statements.insert(WAIVER_RULE.to_string(), WAIVER_RULE_STATEMENT.to_string());
+    // Until the decision records name the slice rule, greentopo has no
+    // statement for it: a slices contract still reports under it.
+    statements
+        .entry(SLICE_RULE.to_string())
+        .or_insert_with(|| SLICE_RULE_STATEMENT.to_string());
     for found in findings {
         if !statements.contains_key(&found.rule) {
             return Err(Failure::CouldNotRun(format!(
