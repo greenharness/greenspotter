@@ -2,7 +2,7 @@
 
 ## v0.26.0
 
-- A slice finding prints greentopo's statement for `architecture.slice-isolation` (decisions ADR-0125) and no longer greenspotter's own wording. A repository that declares `[[architecture.slices]]` and vendors a decisions pack without the rule now gets exit 3 on a slice finding, and `check` and `layers explain` print no findings until the pack is refreshed: `greentopo add <source>`.
+- A slice finding prints greentopo's statement for `architecture.slice-isolation` (decisions ADR-0125) and no longer greenspotter's own wording. A repository that declares `[[architecture.slices]]` and vendors a decisions pack without the rule then has a `check` or `layers explain PATH` with a slice finding print nothing on stdout and exit 3 until the pack is refreshed: `greentopo add <source>`, the pack's `# source:` line.
 - `greenspotter coverage` maps `architecture.slice-isolation` in `map/rules.toml`.
 
 ## v0.25.0

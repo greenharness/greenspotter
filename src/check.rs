@@ -105,8 +105,9 @@ exit status:
   1  findings
   2  usage error (unknown flag, `--rule` with an unknown id)
   3  could not run (ast-grep or greentopo missing, failing, of another
-     version or not printing the expected JSON; git failing; a named path or a
-     directory entry that cannot be read)
+     version, not printing the expected JSON or holding no statement for a
+     finding's rule; git failing; a named path or a directory entry that cannot
+     be read)
 ";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -466,7 +467,7 @@ fn rule_statements(
     for found in findings {
         if !statements.contains_key(&found.rule) {
             return Err(Failure::CouldNotRun(format!(
-                "greentopo has no statement for rule `{}`; refresh the rule pack with: greentopo add <source>",
+                "greentopo has no statement for rule `{0}`; refresh the rule pack with: greentopo add <source> (the `# source:` line of .adr/packs/*.pack; if current, see `greentopo rule {0}`)",
                 found.rule
             )));
         }

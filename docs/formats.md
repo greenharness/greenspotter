@@ -284,7 +284,8 @@ check = true                           # the default
   and an older greenspotter rejects the key as unknown, so a repository pins
   a version that has it. Without a greentopo statement for the rule, a `check`
   (and `layers explain PATH`) with a slice finding prints no findings and exits
-  3; refresh the rule pack with `greentopo add <source>`.
+  3; refresh the rule pack with `greentopo add <source>`, where `<source>` is the
+  `# source:` line of the vendored pack.
 - Unknown keys are errors. With no `[architecture]` there is no contract.
 
 ## `greenspotter.layers-summary/1`
@@ -313,7 +314,8 @@ whole contract, and with a PATH that file's layer, the layers it may import,
 the `only_in` entries that apply to it, its place in each slices unit and its open findings as `greenspotter check
 PATH` prints them. Exit 0 printed (findings included), 2 usage or a PATH
 outside the tree, 3 an invalid contract, or a finding whose rule greentopo has
-no statement for (refresh with `greentopo add <source>`).
+no statement for (refresh with `greentopo add <source>`, the vendored pack's
+`# source:` line).
 
 ## Rule body lines: `**Checked by:**` and `**Reviewed by:**`
 

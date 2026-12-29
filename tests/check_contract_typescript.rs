@@ -606,6 +606,11 @@ fn a_slice_finding_without_a_greentopo_statement_is_exit_3_and_prints_nothing() 
             && stderr.contains("greentopo add <source>"),
         "{stderr}"
     );
+    let explain = repo.layers(&["explain", "app/slices/billing/pay.ts"]);
+    let stderr = text(&explain.stderr);
+    assert_eq!(explain.status.code(), Some(3), "{stderr}");
+    assert_eq!(text(&explain.stdout), "");
+    assert!(stderr.contains("greentopo add <source>"), "{stderr}");
 }
 
 #[test]
