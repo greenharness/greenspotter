@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.25.0
 
+- `[[architecture.slices]]` in `greenspotter.toml` (`root`, `entry`, `shared`, `handles`) declares slice isolation for TypeScript: `greenspotter check` reports a file importing a peer slice's non-entry file, shared code importing a slice, and a slice importing a file outside slices and `shared` that `handles` does not list, as `architecture.slice-isolation`, relative, alias, type-only and dynamic imports alike, naming both slices. A cycle among slices is a `components.acyclic-dependencies` finding. `layers explain` shows the units.
 - What greenspotter keeps of a program's output is bounded: of a build's stderr the last 16 KiB, marked when cut, and of an answer 1 GiB, past which a program that succeeded is reported as printing more than greenspotter keeps.
 - A program that exits while a process it started still holds its stdout or stderr open is now reported as that (exit 3 from `cli-probe`, with the stderr read by then for a build), no longer as one that ran past its limit.
 - `greenspotter layers summary` omits the `layers` line, and `layers explain` the `layers, inner first` heading, when the contract declares no layers.

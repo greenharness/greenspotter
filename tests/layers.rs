@@ -442,3 +442,30 @@ fn explain_into_a_closed_pipe_exits_0_quietly() {
     assert_eq!(out.status.code(), Some(0));
     assert!(out.stderr.is_empty(), "{}", text(&out.stderr));
 }
+
+#[test]
+fn explain_lists_the_slices_unit_and_a_files_place() {
+    if !real_ast_grep() {
+        return;
+    }
+    let dir = Dir::new(
+        "explain-slices",
+        "[[architecture.slices]]\nroot = \"app/slices/*\"\nentry = [\"index.ts\"]\nshared = [\"app/shared/**\"]\n",
+    );
+    dir.write("app/slices/orders/index.ts", "export const o = 1;\n");
+    dir.write("app/shared/u.ts", "export const u = 1;\n");
+    dir.write("app/routes.ts", "export const r = 1;\n");
+    let listed = text(&dir.layers(&["explain"]).stdout);
+    assert!(listed.contains("slices (greenspotter.toml:1)"), "{listed}");
+    assert!(listed.contains("root     app/slices/*"), "{listed}");
+    for (path, place) in [
+        ("app/slices/orders/index.ts", "slice app/slices/orders"),
+        ("app/shared/u.ts", "shared"),
+        ("app/routes.ts", "outside every slice"),
+    ] {
+        let out = dir.layers(&["explain", path]);
+        let stdout = text(&out.stdout);
+        assert_eq!(out.status.code(), Some(0), "{stdout}{}", text(&out.stderr));
+        assert!(stdout.contains(&format!("slices   {place}")), "{stdout}");
+    }
+}

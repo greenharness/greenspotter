@@ -158,3 +158,86 @@ fn only_in_paths_honour_exclude_globs() {
     assert!(!only_in.allows_path("src/adapters/legacy/db.ts"));
     assert!(!only_in.allows("crate::unrelated", "src/adapters/legacy/db.rs"));
 }
+
+const SLICES_TOML: &str = r#"[[architecture.slices]]
+root = "app/slices/*"
+entry = ["index.ts", "index.server.ts"]
+shared = ["app/shared/**"]
+handles = ["app/runtime.server.ts"]
+"#;
+
+#[test]
+fn a_slices_unit_places_each_file_in_a_slice_shared_or_root() {
+    use greenspotter::contract::Place;
+    let contract = contract_of(SLICES_TOML).unwrap().unwrap();
+    let unit = &contract.slices[0];
+    let place = |path: &str| unit.place_of(path, "greenspotter.toml").unwrap();
+    assert_eq!(
+        place("app/slices/orders/index.ts"),
+        Place::Slice("app/slices/orders".to_string())
+    );
+    assert_eq!(
+        place("app/slices/orders/ui/card.tsx"),
+        Place::Slice("app/slices/orders".to_string())
+    );
+    assert_eq!(place("app/shared/db/pool.ts"), Place::Shared);
+    assert_eq!(place("app/routes.ts"), Place::Root);
+    assert_eq!(place("app/slices/orders"), Place::Root);
+    assert!(unit.is_entry("app/slices/orders", "app/slices/orders/index.server.ts"));
+    assert!(!unit.is_entry("app/slices/orders", "app/slices/orders/ui/index.ts"));
+    assert!(unit.handles_path("app/runtime.server.ts"));
+}
+
+#[test]
+fn a_bad_slices_unit_names_its_line() {
+    for (toml, expected) in [
+        (
+            "[[architecture.slices]]\nentry = [\"index.ts\"]\n",
+            "needs `root`",
+        ),
+        (
+            "[[architecture.slices]]\nroot = \"./app/*\"\n",
+            "without `**`, `.`, `..`",
+        ),
+        (
+            "[[architecture.slices]]\nroot = \"app/**\"\n",
+            "without `**`, `.`, `..`",
+        ),
+        (
+            "[[architecture.slices]]\nroot = \"app/*/\"\n",
+            "without `**`, `.`, `..`",
+        ),
+        (
+            "[[architecture.slices]]\nroot = \"app/*\"\nshared = [\"./app/shared/**\"]\n",
+            "relative to the repository root",
+        ),
+        (
+            "[[architecture.slices]]\nroot = \"app/slices\"\n",
+            "has no wildcard",
+        ),
+        (
+            "[[architecture.slices]]\nroot = \"app/*\"\nentry = [\"../x.ts\"]\n",
+            "literal file path",
+        ),
+        (
+            "[[architecture.slices]]\nroot = \"app/*\"\nbogus = 1\n",
+            "unknown key `bogus`",
+        ),
+    ] {
+        let error = contract_of(toml).unwrap_err();
+        assert!(error.starts_with("greenspotter.toml:"), "{error}");
+        assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn a_path_in_a_slice_and_in_shared_is_an_error() {
+    let contract =
+        contract_of("[[architecture.slices]]\nroot = \"app/*\"\nshared = [\"app/**\"]\n")
+            .unwrap()
+            .unwrap();
+    let error = contract.slices[0]
+        .place_of("app/a/x.ts", "greenspotter.toml")
+        .unwrap_err();
+    assert!(error.message().contains("in slice `app/a`"), "{error}");
+}

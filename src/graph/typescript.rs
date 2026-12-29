@@ -18,8 +18,10 @@ use crate::coverage::Failure;
 use super::cycles::{self, Edges};
 use super::{
     cycle_detail, finding, Request, Scope, Sources, CYCLE_RULE, DEPENDENCY_RULE, INTERFACE_RULE,
+    SLICE_RULE,
 };
 use config::Config;
+use greenspotter::contract::{Place, SliceUnit};
 use resolve::{Resolution, Resolver};
 use scan::{Form, Import};
 
@@ -160,8 +162,9 @@ pub(super) fn findings(request: &Request) -> Result<Vec<Finding>, Failure> {
         selected(DEPENDENCY_RULE) && contract.layers.iter().any(|layer| !layer.paths.is_empty());
     let packages =
         selected(INTERFACE_RULE) && contract.only_in.iter().any(|list| !list.imports.is_empty());
+    let slices = selected(SLICE_RULE) && !contract.slices.is_empty();
     let cycles = contract.check_cycles && selected(CYCLE_RULE);
-    if !(layers || packages || cycles) {
+    if !(layers || packages || cycles || slices) {
         return Ok(Vec::new());
     }
     let graph = graph_of(request.ast_grep, Path::new("."), request.checked)?;
@@ -199,6 +202,23 @@ pub(super) fn findings(request: &Request) -> Result<Vec<Finding>, Failure> {
         );
     }
     let mut findings = Vec::new();
+    // Every node is placed, with no early exit, so that a file claimed by a
+    // slice and by `shared` is an error whichever rule got the run past the early return.
+    for unit in &contract.slices {
+        let mut in_a_slice = false;
+        for node in &graph.nodes {
+            in_a_slice |= matches!(unit.place_of(node, contract.file())?, Place::Slice(_));
+        }
+        if !in_a_slice {
+            eprintln!(
+                "greenspotter: warning: {}:{}: slices `root` `{}` matches no file of the graph; \
+                 nothing is judged for it",
+                contract.file(),
+                unit.root.line,
+                unit.root.text
+            );
+        }
+    }
     if layers {
         for node in &graph.nodes {
             contract
@@ -212,6 +232,158 @@ pub(super) fn findings(request: &Request) -> Result<Vec<Finding>, Failure> {
     }
     if cycles {
         findings.extend(cycle_findings(&graph, &wanted, &mut sources)?);
+    }
+    if slices {
+        for unit in &contract.slices {
+            findings.extend(slice_findings(
+                request,
+                unit,
+                &graph,
+                &wanted,
+                &mut sources,
+            )?);
+        }
+    }
+    if cycles {
+        for unit in &contract.slices {
+            findings.extend(slice_cycle_findings(
+                request,
+                unit,
+                &graph,
+                &wanted,
+                &mut sources,
+            )?);
+        }
+    }
+    Ok(findings)
+}
+
+/// What a file is, as a message names it.
+fn place_text(place: &Place) -> String {
+    match place {
+        Place::Slice(dir) => format!("slice `{dir}`"),
+        Place::Shared => "shared".to_string(),
+        Place::Root => "outside every slice".to_string(),
+    }
+}
+
+/// `architecture.slice-isolation` findings of one `[[architecture.slices]]`
+/// unit: a slice importing a peer's file that is not an entry, or a file in
+/// neither a slice nor `shared` that `handles` does not list; shared code
+/// importing a slice, or such a file. Every import form counts, a type-only
+/// one included.
+fn slice_findings(
+    request: &Request,
+    unit: &SliceUnit,
+    graph: &TypeScriptGraph,
+    wanted: &dyn Fn(&str) -> bool,
+    sources: &mut Sources,
+) -> Result<Vec<Finding>, Failure> {
+    let file = request.contract.file();
+    let place_of = |path: &str| unit.place_of(path, file).map_err(Failure::from);
+    let entries = if unit.entry.is_empty() {
+        "none declared".to_string()
+    } else {
+        unit.entry
+            .iter()
+            .map(|entry| format!("`{}`", entry.text))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut findings = Vec::new();
+    for edge in graph.edges.iter().filter(|edge| wanted(&edge.from)) {
+        let Target::File(to) = &edge.target else {
+            continue;
+        };
+        let from_place = place_of(&edge.from)?;
+        let to_place = place_of(to)?;
+        let because = match (&from_place, &to_place) {
+            (Place::Root, _) | (_, Place::Shared) => continue,
+            (Place::Slice(from_dir), Place::Slice(to_dir)) => {
+                if from_dir == to_dir || unit.is_entry(to_dir, to) {
+                    continue;
+                }
+                format!(
+                    "which is not an entry of `{}`; a slice imports another only through \
+                     its entry (entries: {entries})",
+                    to_dir
+                )
+            }
+            (Place::Shared, Place::Slice(_)) => "and shared code imports no slice".to_string(),
+            (_, Place::Root) => {
+                if unit.handles_path(to) {
+                    continue;
+                }
+                "which is in no slice and not in `shared`; only a file listed in `handles` \
+                 may be imported from there"
+                    .to_string()
+            }
+        };
+        let detail = format!(
+            "`{}` ({}) imports `{}` from `{to}` ({}), {because}; \
+             slices unit at {file}:{}",
+            edge.from,
+            place_text(&from_place),
+            edge.specifier,
+            place_text(&to_place),
+            unit.line,
+        );
+        findings.push(finding(
+            SLICE_RULE,
+            &edge.from,
+            edge.offset,
+            detail,
+            sources,
+        )?);
+    }
+    Ok(findings)
+}
+
+/// `components.acyclic-dependencies` findings for cycles among the slices of
+/// one unit: static imports from a file of one slice into a file of another,
+/// folded to the slices.
+fn slice_cycle_findings(
+    request: &Request,
+    unit: &SliceUnit,
+    graph: &TypeScriptGraph,
+    wanted: &dyn Fn(&str) -> bool,
+    sources: &mut Sources,
+) -> Result<Vec<Finding>, Failure> {
+    let file = request.contract.file();
+    let mut edges = Edges::new();
+    for edge in &graph.edges {
+        let Target::File(to) = &edge.target else {
+            continue;
+        };
+        if edge.form != Form::Static {
+            continue;
+        }
+        let place = |path: &str| unit.place_of(path, file).map_err(Failure::from);
+        if let (Place::Slice(from), Place::Slice(to)) = (place(&edge.from)?, place(to)?) {
+            if from != to {
+                edges.entry((from, to)).or_default().insert((
+                    edge.from.clone(),
+                    edge.offset,
+                    edge.specifier.clone(),
+                ));
+            }
+        }
+    }
+    let mut findings = Vec::new();
+    for component in cycles::components(&edges) {
+        let detail = cycle_detail(
+            "these slices import each other:".to_string(),
+            &component,
+            sources,
+        )?;
+        for sites in component.edges.values() {
+            let mut files = BTreeSet::new();
+            for (path, offset, _) in sites {
+                if wanted(path) && files.insert(path.as_str()) {
+                    findings.push(finding(CYCLE_RULE, path, *offset, detail.clone(), sources)?);
+                }
+            }
+        }
     }
     Ok(findings)
 }

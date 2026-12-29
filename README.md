@@ -26,8 +26,10 @@ language, Rust, TypeScript, Python and Go, and reports a violation as an
 ordinary finding of the rule it breaks: `architecture.dependency-rule` (an
 import from a later layer, or a Rust glob import of a parent or sibling),
 `boundaries.own-the-interface` (an `only_in` import outside its paths or
-modules) and `components.acyclic-dependencies` (a cycle; none for Go, whose
-compiler refuses them). Findings are reported for the checked files; a change to
+modules), `architecture.slice-isolation` (TypeScript `[[architecture.slices]]`: an
+import into a peer slice other than through its entry) and
+`components.acyclic-dependencies` (a cycle; none for Go, whose compiler
+refuses them). Findings are reported for the checked files; a change to
 `greenspotter.toml`, `tsconfig.json`, `pyproject.toml`, `go.mod`, a Rust `mod`
 item, an `__init__.py` or a staged deletion or rename reports them for every
 file. A type-only import counts. Without a contract, `check` is unchanged.
