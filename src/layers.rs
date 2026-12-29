@@ -22,7 +22,8 @@ Shows the `[architecture]` contract of greenspotter.toml (ADR-0056). Read-only.
   summary  at most four lines: the layers inner first, the first `only_in`
            entry and where the detail is; nothing when there is no contract
   explain  the whole contract; with a PATH, that file's layer, the layers it
-           may import, the `only_in` entries that apply to it and its open
+           may import, the `only_in` entries that apply to it, its place in
+           each slices unit and its open
            findings, as `greenspotter check PATH` prints them
 
 flags:

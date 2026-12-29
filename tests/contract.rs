@@ -212,6 +212,10 @@ fn a_bad_slices_unit_names_its_line() {
             "relative to the repository root",
         ),
         (
+            "[[architecture.slices]]\nroot = \"app/slices\"\n",
+            "has no wildcard",
+        ),
+        (
             "[[architecture.slices]]\nroot = \"app/*\"\nentry = [\"../x.ts\"]\n",
             "literal file path",
         ),

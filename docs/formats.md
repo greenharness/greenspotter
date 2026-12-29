@@ -309,7 +309,7 @@ architecture (greenspotter.toml, ADR-0056):
 
 `greenspotter layers explain [PATH]` is for people and has no version token: the
 whole contract, and with a PATH that file's layer, the layers it may import,
-the `only_in` entries that apply to it and its open findings as `greenspotter check
+the `only_in` entries that apply to it, its place in each slices unit and its open findings as `greenspotter check
 PATH` prints them. Exit 0 printed (findings included), 2 usage or a PATH
 outside the tree, 3 an invalid contract.
 

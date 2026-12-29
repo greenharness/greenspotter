@@ -21,7 +21,7 @@ use super::{
     SLICE_RULE,
 };
 use config::Config;
-use greenspotter::contract::{Place, Slices};
+use greenspotter::contract::{Place, SliceUnit};
 use resolve::{Resolution, Resolver};
 use scan::{Form, Import};
 
@@ -203,7 +203,7 @@ pub(super) fn findings(request: &Request) -> Result<Vec<Finding>, Failure> {
     }
     let mut findings = Vec::new();
     // Every node is placed, with no early exit, so that a file claimed by a
-    // slice and by `shared` is an error whatever rule selected the run.
+    // slice and by `shared` is an error whichever rule got the run past the early return.
     for unit in &contract.slices {
         let mut in_a_slice = false;
         for node in &graph.nodes {
@@ -274,7 +274,7 @@ fn place_text(place: &Place) -> String {
 /// one included.
 fn slice_findings(
     request: &Request,
-    unit: &Slices,
+    unit: &SliceUnit,
     graph: &TypeScriptGraph,
     wanted: &dyn Fn(&str) -> bool,
     sources: &mut Sources,
@@ -344,7 +344,7 @@ fn slice_findings(
 /// folded to the slices.
 fn slice_cycle_findings(
     request: &Request,
-    unit: &Slices,
+    unit: &SliceUnit,
     graph: &TypeScriptGraph,
     wanted: &dyn Fn(&str) -> bool,
     sources: &mut Sources,

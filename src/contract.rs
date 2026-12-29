@@ -59,7 +59,7 @@ pub struct Ambient {
 /// One `[[architecture.slices]]` unit: peers that import each other only
 /// through an entry file (ADR-0056, docs/formats.md).
 #[derive(Debug, PartialEq, Eq)]
-pub struct Slices {
+pub struct SliceUnit {
     pub line: usize,
     /// A glob of directories, one per slice (`app/slices/*`); no `**`.
     pub root: Entry,
@@ -73,7 +73,7 @@ pub struct Slices {
     pub handles: Vec<Entry>,
 }
 
-/// Where a file lies in a `Slices` unit.
+/// Where a file lies in a `SliceUnit` unit.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Place {
     /// In the slice whose directory this is.
@@ -89,7 +89,7 @@ pub struct Contract {
     pub layers: Vec<Layer>,
     pub only_in: Vec<OnlyIn>,
     pub ambient: Ambient,
-    pub slices: Vec<Slices>,
+    pub slices: Vec<SliceUnit>,
     /// Whether the file has an `[architecture.ambient]` table at all, even an
     /// empty one: without it no ambient read is judged.
     pub ambient_declared: bool,
@@ -174,7 +174,7 @@ impl OnlyIn {
     }
 }
 
-impl Slices {
+impl SliceUnit {
     /// The directory of the slice `path` is inside, when it is inside one.
     fn slice_dir(&self, path: &str) -> Option<String> {
         let depth = self.root.text.split('/').count();
@@ -554,7 +554,7 @@ impl Reader<'_> {
         Ok(lists)
     }
 
-    fn slices(&self, table: &dyn TableLike) -> Result<Vec<Slices>, ContractError> {
+    fn slices(&self, table: &dyn TableLike) -> Result<Vec<SliceUnit>, ContractError> {
         let mut units = Vec::new();
         for (unit, line) in self.tables_of(table, "slices")? {
             self.only_keys(
@@ -573,6 +573,16 @@ impl Reader<'_> {
                 text: root.to_string(),
                 line: self.line_of_key(unit, "root"),
             };
+            if is_literal(&root.text) {
+                return Err(self.error(
+                    root.line,
+                    &format!(
+                        "slices: `root` `{0}` has no wildcard, so it would be one slice; \
+                         write `{0}/*` for one slice per directory",
+                        root.text
+                    ),
+                ));
+            }
             if root.text.starts_with('!')
                 || root.text.starts_with('/')
                 || root.text.ends_with('/')
@@ -628,7 +638,7 @@ impl Reader<'_> {
                     ));
                 }
             }
-            units.push(Slices {
+            units.push(SliceUnit {
                 line,
                 root,
                 entry,

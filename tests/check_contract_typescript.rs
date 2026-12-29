@@ -836,3 +836,30 @@ fn a_file_cycle_across_two_slices_is_reported_over_files_and_over_slices() {
     assert!(out.contains("these files import each other:"), "{out}");
     assert!(out.contains("these slices import each other:"), "{out}");
 }
+
+#[test]
+fn the_slice_rule_can_be_selected_and_a_waiver_on_the_import_line_silences_it() {
+    if !real_ast_grep() {
+        return;
+    }
+    let repo = sliced("slice-rule-waiver", SLICES);
+    repo.write(
+        "app/slices/billing/pay.ts",
+        "import { secret } from \"../orders/internal\";\nexport const p = secret;\n",
+    );
+    let (code, out) = slice_report(
+        &repo,
+        &[
+            "--rule",
+            "architecture.slice-isolation",
+            "app/slices/billing/pay.ts",
+        ],
+    );
+    assert_eq!(code, Some(1), "{out}");
+    repo.write(
+        "app/slices/billing/pay.ts",
+        "import { secret } from \"../orders/internal\"; // greenspotter: allow architecture.slice-isolation -- a bridge\nexport const p = secret;\n",
+    );
+    let (code, out) = slice_report(&repo, &["app/slices/billing/pay.ts"]);
+    assert_eq!(code, Some(0), "{out}");
+}
