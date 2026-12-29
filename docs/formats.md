@@ -258,7 +258,7 @@ check = true                           # the default
 - Exit 3 of `greenspotter layers` also covers a `-C` directory that cannot be
   entered and, for `explain PATH`, a missing ast-grep.
 - TypeScript slices (`[[architecture.slices]]`, `architecture.slice-isolation`):
-  `root` is a relative glob of directories, one per slice, with no `**`
+  `root` is a relative glob of directories, one per slice, with no `**`, `.` or `..` segment
   (`app/slices/*`); a file is in the slice whose directory holds it, at any
   depth. A slice file may import its own slice, `shared`, a peer's `entry`
   file (named relative to that slice's directory) and a `handles` file. A

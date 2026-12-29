@@ -584,7 +584,7 @@ impl Reader<'_> {
                 return Err(self.error(
                     root.line,
                     &format!(
-                        "slices: `root` `{}` must be a relative glob of directories without `**` \
+                        "slices: `root` `{}` must be a relative glob of directories without `**`, `.` or `..` segments \
                          (each directory it matches is one slice)",
                         root.text
                     ),
