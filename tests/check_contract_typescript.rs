@@ -578,9 +578,9 @@ fn a_deep_relative_import_into_a_peer_names_both_slices() {
         out.contains("app/slices/billing/pay.ts:1:1: architecture.slice-isolation:"),
         "{out}"
     );
-    assert!(out.contains("(slice `billing`)"), "{out}");
-    assert!(out.contains("(slice `orders`)"), "{out}");
-    assert!(out.contains("not an entry of `orders`"), "{out}");
+    assert!(out.contains("(slice `app/slices/billing`)"), "{out}");
+    assert!(out.contains("(slice `app/slices/orders`)"), "{out}");
+    assert!(out.contains("not an entry of `app/slices/orders`"), "{out}");
 }
 
 #[test]
@@ -619,7 +619,11 @@ fn an_alias_and_a_type_only_and_a_dynamic_import_into_a_peer_are_reported() {
     assert_eq!(code, Some(1), "{out}");
     for file in files {
         assert!(
-            out.contains(&format!("{file}:1:")) && out.contains("architecture.slice-isolation"),
+            out.split(&format!("{file}:1:"))
+                .nth(1)
+                .is_some_and(|rest| rest
+                    .split_once(": ")
+                    .is_some_and(|(_, tail)| tail.starts_with("architecture.slice-isolation:"))),
             "{file}\n{out}"
         );
     }

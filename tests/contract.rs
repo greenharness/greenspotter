@@ -196,6 +196,10 @@ fn a_bad_slices_unit_names_its_line() {
             "needs `root`",
         ),
         (
+            "[[architecture.slices]]\nroot = \"./app/*\"\n",
+            "without `**`",
+        ),
+        (
             "[[architecture.slices]]\nroot = \"app/**\"\n",
             "without `**`",
         ),

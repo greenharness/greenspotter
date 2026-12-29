@@ -579,7 +579,7 @@ impl Reader<'_> {
                 || root
                     .text
                     .split('/')
-                    .any(|segment| segment.is_empty() || segment == "**")
+                    .any(|segment| segment.is_empty() || matches!(segment, "**" | "." | ".."))
             {
                 return Err(self.error(
                     root.line,

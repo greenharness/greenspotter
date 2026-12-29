@@ -39,13 +39,14 @@ handles = ["app/runtime.server.ts"]         # roots a slice or shared may import
 
 1. `src/contract.rs`: parse and validate `slices`; `Slices::place_of`.
 2. `src/graph/typescript.rs`, `src/graph.rs`: the rule and the slice cycles.
-3. Tests: contract parsing, and planted violations through the binary
+3. `src/layers.rs`: `layers explain` lists the units and a PATH's place.
+4. Tests: contract parsing, and planted violations through the binary
    (relative, alias, type-only, dynamic, deep import, no entry, shared to
    slice, root not handled, cycle) and the passes.
-4. `docs/formats.md`, README, CHANGELOG. `map/rules.toml` waits for the
+5. `docs/formats.md`, README, CHANGELOG. `map/rules.toml` waits for the
    follow-up once greentopo holds `architecture.slice-isolation`
    (`greenspotter coverage` refuses a map entry for an inactive rule).
-5. Release: version bump and tag after merge.
+6. Release: version bump and tag after merge.
 
 ## Code review
 - greenspotter: backend, lang:rust, unix

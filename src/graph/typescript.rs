@@ -247,15 +247,10 @@ pub(super) fn findings(request: &Request) -> Result<Vec<Finding>, Failure> {
     Ok(findings)
 }
 
-/// The last directory name of a slice, for messages.
-fn slice_name(dir: &str) -> &str {
-    dir.rsplit('/').next().unwrap_or(dir)
-}
-
 /// What a file is, as a message names it.
 fn place_text(place: &Place) -> String {
     match place {
-        Place::Slice(dir) => format!("slice `{}`", slice_name(dir)),
+        Place::Slice(dir) => format!("slice `{dir}`"),
         Place::Shared => "shared".to_string(),
         Place::Root => "outside every slice".to_string(),
     }
@@ -306,7 +301,7 @@ fn slice_findings(
                 format!(
                     "which is not an entry of `{}`; a slice imports another only through \
                      its entry (entries: {entries})",
-                    slice_name(to_dir)
+                    to_dir
                 )
             }
             (Place::Shared, Place::Slice(_)) => "and shared code imports no slice".to_string(),

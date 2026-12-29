@@ -468,8 +468,8 @@ fn rule_statements(
         .map_err(Failure::CouldNotRun)?;
     statements.extend(statements_from_json(&printed).map_err(Failure::CouldNotRun)?);
     statements.insert(WAIVER_RULE.to_string(), WAIVER_RULE_STATEMENT.to_string());
-    // Until the decision records name the slice rule, greentopo has no
-    // statement for it: a slices contract still reports under it.
+    // holds-until: greentopo holds a statement for `architecture.slice-isolation`.
+    // Until then it has none: a slices contract still reports under it.
     statements
         .entry(SLICE_RULE.to_string())
         .or_insert_with(|| SLICE_RULE_STATEMENT.to_string());

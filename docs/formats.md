@@ -267,7 +267,7 @@ check = true                           # the default
   With no `entry` no slice imports another. Every import form counts: a
   relative or alias path, `import type`, `export … from` and a literal
   `import()`. A finding names the importing and the imported slice. Test and
-  generated files, and imports that do not resolve to a source file (a
+  generated files, an inline `import("x").T` type position, and imports that do not resolve to a source file (a
   `./+types/…` module, an asset), are not graph nodes and are not judged.
   Several `[[architecture.slices]]` units are judged independently. Slices are
   independent of layers: a file may be in both. With `cycles.check`, a cycle
