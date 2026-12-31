@@ -3,7 +3,7 @@ status: active
 branch: prog/follow-ups/f501-greenspotter-file-ratchet-misses-swap
 ticket: decisions:follow-ups/f501-greenspotter-file-ratchet-misses-swap
 repos: [decisions, greenspotter]
-adrs: [ADR-0126]
+adrs: [ADR-0127]
 phases: [1, 2]
 ---
 # The file-ceiling ratchet keys each file
@@ -32,7 +32,7 @@ ratchet is verified on main.
 
 ## Phases
 
-- [ ] Phase 1 — decisions: ADR-0126 replaces ADR-0121 on `code.size-signals` (file ratchet by path); `docs/principles/code-size.md`, HEADS.
+- [ ] Phase 1 — decisions: ADR-0127 replaces ADR-0121 on `code.size-signals` (file ratchet by path); `docs/principles/code-size.md`, HEADS.
 - [ ] Phase 2 — greenspotter `src/size/mod.rs`, `tests/cli.rs`, `CHANGELOG.md`, version 0.28.0: path-keyed file ratchet with swap, growth and drop tests; split shell drop/growth test; help text; help test from `commands:`.
 
 ## Verification
