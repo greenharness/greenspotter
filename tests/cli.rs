@@ -106,30 +106,41 @@ fn ruling_record_check_exits_0_1_2_and_3_and_has_its_help() {
     std::fs::remove_dir_all(&directory).ok(); // a leftover temp dir fails nothing
 }
 
+/// The command names in the `commands:` block of the top-level help: the lines
+/// indented two spaces whose first word is the name (a continuation line is
+/// indented further).
+fn listed_commands(help: &str) -> Vec<String> {
+    help.lines()
+        .skip_while(|line| *line != "commands:")
+        .skip(1)
+        .take_while(|line| line.starts_with("  "))
+        .filter(|line| !line.starts_with("   "))
+        .filter_map(|line| line.split_whitespace().next())
+        .map(str::to_string)
+        .collect()
+}
+
 #[test]
 fn every_help_text_has_no_line_over_80_columns() {
-    let commands = [
-        "",
-        "coverage",
-        "check",
-        "candidates",
-        "ruling-record",
-        "learn",
-        "sync",
-        "layers",
-        "size",
-        "cli-probe",
-    ];
-    for command in commands {
-        let args: Vec<&str> = if command.is_empty() {
-            vec!["--help"]
-        } else {
-            vec![command, "--help"]
-        };
+    let top = greenspotter(&["--help"]);
+    assert_eq!(top.status.code(), Some(0));
+    let top = String::from_utf8_lossy(&top.stdout).into_owned();
+    let listed = listed_commands(&top);
+    assert!(listed.len() >= 9, "commands: block not read: {top}");
+    // `help` prints the top-level usage; every other command has its own.
+    let mut cases: Vec<(Vec<&str>, String)> =
+        vec![(vec!["--help"], "usage: greenspotter <command>".to_string())];
+    for command in listed.iter().filter(|name| *name != "help") {
+        cases.push((
+            vec![command.as_str(), "--help"],
+            format!("usage: greenspotter {command}"),
+        ));
+    }
+    for (args, prefix) in cases {
         let out = greenspotter(&args);
         assert_eq!(out.status.code(), Some(0), "{args:?}");
         let help = String::from_utf8_lossy(&out.stdout);
-        assert!(help.starts_with("usage: greenspotter"), "{args:?}: {help}");
+        assert!(help.starts_with(&prefix), "{args:?}: {help}");
         let wide: Vec<&str> = help.lines().filter(|l| l.chars().count() > 80).collect();
         assert!(wide.is_empty(), "{args:?} lines over 80 columns: {wide:#?}");
     }

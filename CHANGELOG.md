@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.28.0
+
+- The file-ceiling ratchet of `greenspotter size` keys each file over the ceiling by path, as the shell directory ratchet does (decisions ADR-0126): a production file over the ceiling at HEAD that was not over it at the merge-base fails (exit 1) and is listed as `files newly at or over N lines`, so a swap of two files with the count unchanged is caught. A file already over may grow, shrink or drop under; a renamed file over the ceiling reads as new.
+- `greenspotter --help` and `size --help` say the ratchets key by path. The help-width test reads its command list from the `commands:` block of the top-level help and checks each `usage: greenspotter <command>` prefix.
+
 ## v0.27.0
 
 - `greenspotter check` reports `export * from …` (and `export type * from …`) in a slice's `entry` file as an `architecture.slice-isolation` finding naming the slice, the file and the module: an entry uses named exports only. `export * as ns from …` and `export { a } from …` pass; only an entry file is judged.

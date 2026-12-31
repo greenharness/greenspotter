@@ -32,8 +32,8 @@ Checks the size signals of the `[size]` section of greenspotter.toml
 (ADR-0089, ADR-0109). Warn-only: a repository without the section prints
 nothing.
 
-  (none)  the ratchet: the number of production files over the ceiling must
-          not rise above the merge-base's; `--tree` is the default
+  (none)  the ratchet: a production file over the ceiling that was not over
+          it at the merge-base fails, by path; `--tree` is the default
   --staged  growth: a staged production file over the ceiling that grew by
           `growth_lines` or more since the last commit `growth_days` ago
           (index content, not the working tree). A path absent then counts
@@ -56,8 +56,8 @@ nothing.
 Shell (ADR-0109): production `*.sh` and `*.bash` non-blank lines are counted
 per directory, apart from the language signals. On the committed tree a
 directory at or over `shell_dir_lines` (default 800) is a `warn:` line, and a
-directory at or over it that was not at the merge-base fails (exit 1). The
-signal is tree-only: `--staged` prints nothing for shell.
+directory at or over it that was not at the merge-base fails by path (exit 1).
+The signal is tree-only: `--staged` prints nothing for shell.
 
 flags:
   --staged      the staged signals
@@ -386,9 +386,35 @@ fn shell_warnings(size: &SizeConfig, dirs: &[(String, usize)]) -> String {
     text
 }
 
-/// Returns how many ratchets rose: the file count, and the shell directories
-/// newly at or over the mark (keyed by path, so a swap is caught), are each one
-/// finding.
+/// The entries of `head` whose path is not in `before`: keyed by path, so a swap
+/// (one drops under the mark, another crosses it) is caught, and an entry that
+/// was already over may grow or shrink.
+fn newly_over<'a>(
+    head: &'a [(String, usize)],
+    before: &[(String, usize)],
+) -> Vec<&'a (String, usize)> {
+    let was: std::collections::HashSet<&str> =
+        before.iter().map(|(path, _)| path.as_str()).collect();
+    head.iter()
+        .filter(|(path, _)| !was.contains(path.as_str()))
+        .collect()
+}
+
+fn newly_text(what: &str, mark: usize, base: &str, newly: &[&(String, usize)]) -> String {
+    let mut text = format!(
+        "{what} newly at or over {mark} lines (merge-base {}): {}\n",
+        short(base),
+        newly.len()
+    );
+    for (path, lines) in newly {
+        text.push_str(&format!("  {path} {lines} lines\n"));
+    }
+    text
+}
+
+/// Returns how many ratchets rose: the files over the ceiling and the shell
+/// directories newly at or over the mark (each keyed by path) are one finding
+/// each.
 fn ratchet(
     size: &SizeConfig,
     root: &Path,
@@ -410,41 +436,22 @@ fn ratchet(
     };
     let before = tree::census(root, &base, size)?;
     let mut rose = 0;
-    if head.over_ceiling.len() > before.over_ceiling.len() {
-        let mut text = format!(
-            "files over {} lines: {} at HEAD, {} at the merge-base ({}): the count rose\n",
-            size.ceiling,
-            head.over_ceiling.len(),
-            before.over_ceiling.len(),
-            short(&base)
-        );
-        for (path, lines) in &head.over_ceiling {
-            text.push_str(&format!("  {path} {lines} lines\n"));
-        }
-        write_all(out, &text)?;
+    let files = newly_over(&head.over_ceiling, &before.over_ceiling);
+    if !files.is_empty() {
+        write_all(out, &newly_text("files", size.ceiling, &base, &files))?;
         rose += 1;
     }
-    let was: std::collections::HashSet<&str> = before
-        .shell_dirs
-        .iter()
-        .map(|(path, _)| path.as_str())
-        .collect();
-    let newly: Vec<&(String, usize)> = head
-        .shell_dirs
-        .iter()
-        .filter(|(path, _)| !was.contains(path.as_str()))
-        .collect();
-    if !newly.is_empty() {
-        let mut text = format!(
-            "shell directories newly at or over {} lines (merge-base {}): {}\n",
-            size.shell_dir_lines,
-            short(&base),
-            newly.len()
-        );
-        for (directory, lines) in newly {
-            text.push_str(&format!("  {directory} {lines} lines\n"));
-        }
-        write_all(out, &text)?;
+    let directories = newly_over(&head.shell_dirs, &before.shell_dirs);
+    if !directories.is_empty() {
+        write_all(
+            out,
+            &newly_text(
+                "shell directories",
+                size.shell_dir_lines,
+                &base,
+                &directories,
+            ),
+        )?;
         rose += 1;
     }
     Ok(rose)
@@ -661,8 +668,8 @@ mod tests {
         git(&scratch.0, &["commit", "-q", "-m", "chore: grow"]);
         let (outcome, out, err) = run_in(&scratch.0, &["--tree"]);
         assert_eq!(outcome.unwrap(), 1);
-        assert!(out.contains("1 at HEAD, 0 at the merge-base"), "{out}");
-        assert!(out.contains("src/big.rs 20 lines"), "{out}");
+        assert!(out.contains("files newly at or over 10 lines"), "{out}");
+        assert!(out.contains("  src/big.rs 20 lines\n"), "{out}");
         assert!(!out.contains("big_test.go"), "{out}");
         assert_eq!(err, "");
         let (outcome, out, _) = run_in(&scratch.0, &["count"]);
