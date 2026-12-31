@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f501-greenspotter-file-ratchet-misses-swap
 ticket: decisions:follow-ups/f501-greenspotter-file-ratchet-misses-swap
 repos: [decisions, greenspotter]
@@ -32,11 +32,15 @@ ratchet is verified on main.
 
 ## Phases
 
-- [ ] Phase 1 — decisions: ADR-0127 replaces ADR-0121 on `code.size-signals` (file ratchet by path); `docs/principles/code-size.md`, HEADS.
-- [ ] Phase 2 — greenspotter `src/size/mod.rs`, `tests/cli.rs`, `CHANGELOG.md`, version 0.28.0: path-keyed file ratchet with swap, growth and drop tests; split shell drop/growth test; help text; help test from `commands:`.
+- [x] Phase 1 — decisions: ADR-0127 replaces ADR-0121 on `code.size-signals` (file ratchet by path); `docs/principles/code-size.md`, HEADS.
+- [x] Phase 2 — greenspotter `src/size/mod.rs`, `tests/cli.rs`, `CHANGELOG.md`, version 0.28.0: path-keyed file ratchet with swap, growth and drop tests; split shell drop/growth test; help text; help test from `commands:`.
 
 ## Verification
 
-`cargo test size` and `cargo test --test cli` pass; the swap test fails on the
-code before greenspotter#101 (exit 101, left 0 right 1) and `cargo test size`
-passes on merged main `a301841`.
+- `cargo test size` and `cargo test --test cli` pass on the branch (exit 0).
+- The file swap test (`a_swap_of_files_over_the_ceiling_fails_the_ratchet`,
+  copied onto `a301841`, the count-based code) fails there: exit 0, wanted 1;
+  the growth and drop tests pass there and here.
+- The shell swap test fails on the code before greenspotter#101 (`b75d7b2^`):
+  exit 0, wanted 1; `cargo test size` passes on merged main `a301841` (exit 0).
+- `greentopo resolve code.size-signals` answers ADR-0127.
