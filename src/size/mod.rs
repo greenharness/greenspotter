@@ -1,7 +1,7 @@
 //! `greenspotter size`: the code-size signals of ADR-0089, read from the
 //! `[size]` section of `greenspotter.toml`. A repository without the section
-//! gets no output and exit 0. The signals are the file-over-ceiling count
-//! ratchet, growth, function length, package groups and the shell-directory
+//! gets no output and exit 0. The signals are the file-over-ceiling ratchet
+//! (by path), growth, function length, package groups and the shell-directory
 //! ratchet (ADR-0109), with `count` and
 //! `summary` reporting them; this module parses the command line, shares the
 //! history probes and routes to the signals.
@@ -32,8 +32,8 @@ Checks the size signals of the `[size]` section of greenspotter.toml
 (ADR-0089, ADR-0109). Warn-only: a repository without the section prints
 nothing.
 
-  (none)  the ratchet: the number of production files over the ceiling must
-          not rise above the merge-base's; `--tree` is the default
+  (none)  the ratchet: a production file over the ceiling that was not over
+          it at the merge-base fails, by path; `--tree` is the default
   --staged  growth: a staged production file over the ceiling that grew by
           `growth_lines` or more since the last commit `growth_days` ago
           (index content, not the working tree). A path absent then counts
@@ -56,8 +56,8 @@ nothing.
 Shell (ADR-0109): production `*.sh` and `*.bash` non-blank lines are counted
 per directory, apart from the language signals. On the committed tree a
 directory at or over `shell_dir_lines` (default 800) is a `warn:` line, and a
-directory at or over it that was not at the merge-base fails (exit 1). The
-signal is tree-only: `--staged` prints nothing for shell.
+directory at or over it that was not at the merge-base fails by path (exit 1).
+The signal is tree-only: `--staged` prints nothing for shell.
 
 flags:
   --staged      the staged signals
@@ -386,9 +386,41 @@ fn shell_warnings(size: &SizeConfig, dirs: &[(String, usize)]) -> String {
     text
 }
 
-/// Returns how many ratchets rose: the file count, and the shell directories
-/// newly at or over the mark (keyed by path, so a swap is caught), are each one
-/// finding.
+/// The entries of `head` whose path is not in `before`: keyed by path, so a swap
+/// (one drops under the mark, another crosses it) is caught, and an entry that
+/// was already over may grow or shrink.
+fn newly_over<'a>(
+    head: &'a [(String, usize)],
+    before: &[(String, usize)],
+) -> Vec<&'a (String, usize)> {
+    let was: std::collections::HashSet<&str> =
+        before.iter().map(|(path, _)| path.as_str()).collect();
+    head.iter()
+        .filter(|(path, _)| !was.contains(path.as_str()))
+        .collect()
+}
+
+fn newly_text(
+    what: &str,
+    over: &str,
+    mark: usize,
+    base: &str,
+    newly: &[&(String, usize)],
+) -> String {
+    let mut text = format!(
+        "{what} newly {over} {mark} lines (merge-base {}): {}\n",
+        short(base),
+        newly.len()
+    );
+    for (path, lines) in newly {
+        text.push_str(&format!("  {path} {lines} lines\n"));
+    }
+    text
+}
+
+/// Returns how many ratchets rose: the files over the ceiling and the shell
+/// directories newly at or over the mark (each keyed by path) are one finding
+/// each.
 fn ratchet(
     size: &SizeConfig,
     root: &Path,
@@ -410,41 +442,26 @@ fn ratchet(
     };
     let before = tree::census(root, &base, size)?;
     let mut rose = 0;
-    if head.over_ceiling.len() > before.over_ceiling.len() {
-        let mut text = format!(
-            "files over {} lines: {} at HEAD, {} at the merge-base ({}): the count rose\n",
-            size.ceiling,
-            head.over_ceiling.len(),
-            before.over_ceiling.len(),
-            short(&base)
-        );
-        for (path, lines) in &head.over_ceiling {
-            text.push_str(&format!("  {path} {lines} lines\n"));
-        }
-        write_all(out, &text)?;
+    let files = newly_over(&head.over_ceiling, &before.over_ceiling);
+    if !files.is_empty() {
+        write_all(
+            out,
+            &newly_text("files", "over", size.ceiling, &base, &files),
+        )?;
         rose += 1;
     }
-    let was: std::collections::HashSet<&str> = before
-        .shell_dirs
-        .iter()
-        .map(|(path, _)| path.as_str())
-        .collect();
-    let newly: Vec<&(String, usize)> = head
-        .shell_dirs
-        .iter()
-        .filter(|(path, _)| !was.contains(path.as_str()))
-        .collect();
-    if !newly.is_empty() {
-        let mut text = format!(
-            "shell directories newly at or over {} lines (merge-base {}): {}\n",
-            size.shell_dir_lines,
-            short(&base),
-            newly.len()
-        );
-        for (directory, lines) in newly {
-            text.push_str(&format!("  {directory} {lines} lines\n"));
-        }
-        write_all(out, &text)?;
+    let directories = newly_over(&head.shell_dirs, &before.shell_dirs);
+    if !directories.is_empty() {
+        write_all(
+            out,
+            &newly_text(
+                "shell directories",
+                "at or over",
+                size.shell_dir_lines,
+                &base,
+                &directories,
+            ),
+        )?;
         rose += 1;
     }
     Ok(rose)
@@ -661,8 +678,8 @@ mod tests {
         git(&scratch.0, &["commit", "-q", "-m", "chore: grow"]);
         let (outcome, out, err) = run_in(&scratch.0, &["--tree"]);
         assert_eq!(outcome.unwrap(), 1);
-        assert!(out.contains("1 at HEAD, 0 at the merge-base"), "{out}");
-        assert!(out.contains("src/big.rs 20 lines"), "{out}");
+        assert!(out.contains("files newly over 10 lines"), "{out}");
+        assert!(out.contains("  src/big.rs 20 lines\n"), "{out}");
         assert!(!out.contains("big_test.go"), "{out}");
         assert_eq!(err, "");
         let (outcome, out, _) = run_in(&scratch.0, &["count"]);
@@ -672,6 +689,51 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("over 10: 0"), "{out}");
+    }
+
+    /// A repository on `trunk` (also `main`) with one 20-line file over a
+    /// ceiling of 10, then branch `work`.
+    fn file_repository(name: &str) -> Scratch {
+        let scratch = Scratch::new(name);
+        repository(&scratch.0, "[size]\nceiling = 10\n");
+        write(&scratch.0, "src/old.rs", &lines(20));
+        git(&scratch.0, &["add", "-A"]);
+        git(&scratch.0, &["commit", "-q", "-m", "chore: old"]);
+        git(&scratch.0, &["branch", "-q", "main", "trunk"]);
+        git(&scratch.0, &["checkout", "-q", "-b", "work"]);
+        scratch
+    }
+
+    #[test]
+    fn a_swap_of_files_over_the_ceiling_fails_the_ratchet() {
+        let scratch = file_repository("file-swap");
+        write(&scratch.0, "src/old.rs", &lines(5));
+        write(&scratch.0, "src/new.rs", &lines(20));
+        git(&scratch.0, &["add", "-A"]);
+        git(&scratch.0, &["commit", "-q", "-m", "chore: swap"]);
+        let (outcome, out, _) = run_in(&scratch.0, &["--tree"]);
+        assert_eq!(outcome.unwrap(), 1, "{out}");
+        assert!(out.contains("files newly over 10 lines"), "{out}");
+        assert!(out.contains("  src/new.rs 20 lines\n"), "{out}");
+        assert!(!out.contains("src/old.rs"), "{out}");
+    }
+
+    #[test]
+    fn growth_of_a_file_already_over_the_ceiling_passes_the_ratchet() {
+        let scratch = file_repository("file-grow");
+        write(&scratch.0, "src/old.rs", &lines(200));
+        git(&scratch.0, &["commit", "-q", "-am", "chore: grow"]);
+        let (outcome, out, _) = run_in(&scratch.0, &["--tree"]);
+        assert_eq!((outcome.unwrap(), out.as_str()), (0, ""));
+    }
+
+    #[test]
+    fn a_drop_of_a_file_below_the_ceiling_passes_the_ratchet() {
+        let scratch = file_repository("file-drop");
+        write(&scratch.0, "src/old.rs", &lines(5));
+        git(&scratch.0, &["commit", "-q", "-am", "chore: drop"]);
+        let (outcome, out, _) = run_in(&scratch.0, &["--tree"]);
+        assert_eq!((outcome.unwrap(), out.as_str()), (0, ""));
     }
 
     #[test]
@@ -945,17 +1007,20 @@ mod tests {
     }
 
     #[test]
-    fn a_drop_or_growth_of_an_over_directory_passes_the_ratchet() {
-        let scratch = shell_repository("shell-drop", "[size]\nshell_dir_lines = 800\n");
+    fn growth_of_an_over_directory_passes_the_ratchet() {
+        let scratch = shell_repository("shell-growth", "[size]\nshell_dir_lines = 800\n");
         write(&scratch.0, "ci/more.sh", &shell_lines(100));
         git(&scratch.0, &["add", "-A"]);
         git(&scratch.0, &["commit", "-q", "-m", "chore: grow"]);
         let (outcome, out, _) = run_in(&scratch.0, &["--tree"]);
         assert_eq!(outcome.unwrap(), 0, "{out}");
+    }
+
+    #[test]
+    fn a_drop_of_an_over_directory_passes_the_ratchet() {
+        let scratch = shell_repository("shell-drop", "[size]\nshell_dir_lines = 800\n");
         write(&scratch.0, "ci/run.sh", &shell_lines(10));
-        write(&scratch.0, "ci/more.sh", &shell_lines(10));
-        git(&scratch.0, &["add", "-A"]);
-        git(&scratch.0, &["commit", "-q", "-m", "chore: drop"]);
+        git(&scratch.0, &["commit", "-q", "-am", "chore: drop"]);
         let (outcome, out, _) = run_in(&scratch.0, &["--tree"]);
         assert_eq!(outcome.unwrap(), 0, "{out}");
     }
